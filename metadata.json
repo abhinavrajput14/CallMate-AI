@@ -1,0 +1,6 @@
+{
+  "name": "CallMate AI",
+  "description": "Smart voice reminder and simulated incoming call assistant with Hinglish speech and optional Gemini conversational mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

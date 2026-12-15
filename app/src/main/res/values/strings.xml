@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">CallMate AI</string>
+    <string name="app_tagline">Your Personal Voice Reminder Assistant.</string>
+    <string name="caller_name">CallMate AI</string>
+    <string name="caller_subtitle">Personal Reminder Assistant</string>
+    <string name="simulated_call_badge">Simulated AI Call</string>
+    <string name="action_answer">Answer</string>
+    <string name="action_decline">Decline</string>
+    <string name="action_snooze_5m">Snooze 5 min</string>
+    <string name="action_end_call">End Call</string>
+    <string name="action_save_reminder">Save Reminder</string>
+    <string name="action_update_reminder">Update Reminder</string>
+    <string name="action_add_reminder">New Reminder</string>
+    <string name="action_test_30s">30s Test Call</string>
+    <string name="notification_channel_call_name">Incoming Reminder Calls</string>
+    <string name="notification_channel_call_desc">Full-screen simulated call alerts for scheduled CallMate AI voice reminders.</string>
+    <string name="notification_channel_fallback_name">Reminder Alerts</string>
+    <string name="notification_channel_fallback_desc">Status alerts and fallback notifications when full-screen call alerts are restricted.</string>
+    <string name="permission_exact_alarm_title">Exact Alarm Access</string>
+    <string name="permission_exact_alarm_desc">Allows CallMate AI to ring at the exact minute you schedule, even when your phone is idle.</string>
+    <string name="permission_notifications_title">Notifications</string>
+    <string name="permission_notifications_desc">Required to display incoming reminder calls and fallback alerts.</string>
+    <string name="permission_fullscreen_title">Full-Screen Call Alerts</string>
+    <string name="permission_fullscreen_desc">Allows the incoming call interface to appear over the lock screen on Android 14+.</string>
+    <string name="permission_battery_title">Battery Optimization</string>
+    <string name="permission_battery_desc">Excluding CallMate AI from aggressive battery restrictions prevents delayed calls on some manufacturers.</string>
+    <string name="empty_upcoming_title">No upcoming calls scheduled</string>
+    <string name="empty_upcoming_subtitle">Create a reminder or trigger a 30-second test call to experience CallMate AI.</string>
+    <string name="empty_completed_title">No completed reminders yet</string>
+    <string name="empty_completed_subtitle">Answered and finished reminders will appear here for easy rescheduling.</string>
+</resources>
