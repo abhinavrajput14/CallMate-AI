@@ -25,7 +25,7 @@
     <string name="permission_battery_title">Battery Optimization</string>
     <string name="permission_battery_desc">Excluding CallMate AI from aggressive battery restrictions prevents delayed calls on some manufacturers.</string>
     <string name="empty_upcoming_title">No upcoming calls scheduled</string>
-    <string name="empty_upcoming_subtitle">Create a reminder or trigger a 30-second test call to experience CallMate AI.</string>
+    <string name="empty_upcoming_subtitle">Tap below to schedule your first AI voice reminder call.</string>
     <string name="empty_completed_title">No completed reminders yet</string>
     <string name="empty_completed_subtitle">Answered and finished reminders will appear here for easy rescheduling.</string>
 </resources>

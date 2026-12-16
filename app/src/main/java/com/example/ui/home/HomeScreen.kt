@@ -4,10 +4,13 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -35,7 +39,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
@@ -47,8 +50,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +69,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -76,8 +79,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -86,12 +91,11 @@ import com.example.R
 import com.example.data.RepeatInterval
 import com.example.database.ReminderEntity
 import com.example.ui.call.IncomingCallActivity
-import com.example.ui.theme.AcousticCyan
 import com.example.ui.theme.AnswerGreen
 import com.example.ui.theme.DeclineRed
 import com.example.ui.theme.ElectricBlue
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LuminousViolet
+import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.WarningAmber
 import com.example.utils.DateTimeFormatterUtil
 
@@ -131,6 +135,9 @@ fun HomeScreen(
         }
     }
 
+    val primaryGlowColor = MaterialTheme.colorScheme.primary
+    val secondaryGlowColor = MaterialTheme.colorScheme.secondary
+
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = MaterialTheme.colorScheme.background,
@@ -144,7 +151,12 @@ fun HomeScreen(
                         contentDescription = stringResource(R.string.action_add_reminder)
                     )
                 },
-                text = { Text(stringResource(R.string.action_add_reminder)) },
+                text = {
+                    Text(
+                        text = stringResource(R.string.action_add_reminder),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(20.dp),
@@ -155,6 +167,28 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                primaryGlowColor.copy(alpha = 0.13f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.18f, size.height * 0.06f),
+                            radius = size.width * 0.85f
+                        )
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                secondaryGlowColor.copy(alpha = 0.10f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.92f, size.height * 0.14f),
+                            radius = size.width * 0.7f
+                        )
+                    )
+                }
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
@@ -165,12 +199,12 @@ fun HomeScreen(
                 contentPadding = PaddingValues(
                     start = 20.dp,
                     end = 20.dp,
-                    top = 16.dp,
-                    bottom = 104.dp
+                    top = 18.dp,
+                    bottom = 108.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Header: Greeting, Clock, Settings
+                // Clean, Calm Header: Avatar, Greeting, Date & Time, Settings
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -179,7 +213,7 @@ fun HomeScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Image(
@@ -187,29 +221,34 @@ fun HomeScreen(
                                 contentDescription = stringResource(R.string.app_name),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(50.dp)
                                     .clip(CircleShape)
+                                    .border(
+                                        width = 1.5.dp,
+                                        brush = Brush.linearGradient(listOf(ElectricBlue, LuminousViolet)),
+                                        shape = CircleShape
+                                    )
                             )
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
-                                    text = "${uiState.greeting}!",
+                                    text = uiState.greeting,
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
                                 Text(
                                     text = uiState.currentClockHeader,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             IconButton(
                                 onClick = onOpenSettings,
@@ -227,7 +266,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Permission Health Banner (only if any core call permission needs attention)
+                // Compact Permission Attention Banner (only if any core permission is missing)
                 if (!uiState.permissions.allCoreCallPermissionsGranted) {
                     item {
                         PermissionAttentionCard(
@@ -245,79 +284,17 @@ fun HomeScreen(
                     }
                 }
 
-                // Hero Next Upcoming Call + 30s Test Call Deck
+                // Sleek Segmented Pill Tabs: Upcoming vs Completed
                 item {
-                    NextCallHeroCard(
-                        nextReminder = uiState.nextUpcomingReminder,
-                        nowMillis = uiState.nowMillis,
-                        todayCount = uiState.todayReminderCount,
+                    RemindersSegmentedTabs(
+                        selectedTab = selectedTab,
                         upcomingCount = uiState.upcomingReminders.size,
-                        isSchedulingTest = uiState.isSchedulingTestCall,
-                        onPreviewCall = { reminder ->
-                            context.startActivity(
-                                IncomingCallActivity.createIntent(
-                                    context = context,
-                                    reminderId = reminder.id,
-                                    autoAnswer = false,
-                                    previewMode = true
-                                )
-                            )
-                        },
-                        onScheduleTest30s = { viewModel.scheduleTestCallIn30Seconds() },
-                        onQuickAdd = onAddReminder
+                        completedCount = uiState.completedReminders.size,
+                        onSelectTab = { selectedTab = it }
                     )
                 }
 
-                // Filter Tabs: Upcoming vs Completed
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
-                            label = {
-                                Text("Upcoming (${uiState.upcomingReminders.size})")
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Schedule,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            modifier = Modifier.testTag("home_tab_upcoming")
-                        )
-
-                        FilterChip(
-                            selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
-                            label = {
-                                Text("Completed (${uiState.completedReminders.size})")
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            ),
-                            modifier = Modifier.testTag("home_tab_completed")
-                        )
-                    }
-                }
-
-                // Reminder Cards List
+                // Reminder Cards or Clean Empty State
                 val displayedList = if (selectedTab == 0) {
                     uiState.upcomingReminders
                 } else {
@@ -328,14 +305,15 @@ fun HomeScreen(
                     item {
                         EmptyRemindersCard(
                             isCompletedTab = selectedTab == 1,
-                            onCreateNew = onAddReminder,
-                            onRunTestCall = { viewModel.scheduleTestCallIn30Seconds() }
+                            onCreateNew = onAddReminder
                         )
                     }
                 } else {
                     items(displayedList, key = { it.id }) { reminder ->
+                        val isNextCall = selectedTab == 0 && uiState.nextUpcomingReminder?.id == reminder.id
                         ReminderCard(
                             reminder = reminder,
+                            isNextCall = isNextCall,
                             nowMillis = uiState.nowMillis,
                             onEdit = { onEditReminder(reminder.id) },
                             onDelete = { viewModel.deleteReminder(reminder.id) },
@@ -355,7 +333,120 @@ fun HomeScreen(
                         )
                     }
                 }
+
+                // Compact 30s Test Call block tucked cleanly at the very bottom
+                item {
+                    QuickTestCallFooterCard(
+                        isScheduling = uiState.isSchedulingTestCall,
+                        onScheduleTest30s = { viewModel.scheduleTestCallIn30Seconds() }
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun RemindersSegmentedTabs(
+    selectedTab: Int,
+    upcomingCount: Int,
+    completedCount: Int,
+    onSelectTab: (Int) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            SegmentedTabItem(
+                selected = selectedTab == 0,
+                label = "Upcoming",
+                count = upcomingCount,
+                icon = Icons.Rounded.Schedule,
+                onClick = { onSelectTab(0) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("home_tab_upcoming")
+            )
+            SegmentedTabItem(
+                selected = selectedTab == 1,
+                label = "Completed",
+                count = completedCount,
+                icon = Icons.Rounded.CheckCircle,
+                onClick = { onSelectTab(1) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("home_tab_completed")
+            )
+        }
+    }
+}
+
+@Composable
+private fun SegmentedTabItem(
+    selected: Boolean,
+    label: String,
+    count: Int,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        animationSpec = tween(220),
+        label = "tab_bg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(220),
+        label = "tab_fg"
+    )
+
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(17.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = contentColor,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            }
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+            )
         }
     }
 }
@@ -370,8 +461,8 @@ private fun PermissionAttentionCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = WarningAmber.copy(alpha = 0.13f),
-        border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f))
+        color = WarningAmber.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.42f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -393,7 +484,7 @@ private fun PermissionAttentionCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Enable exact alarms, notifications, and full-screen call alerts for lock-screen ringing.",
+                        text = "Allow notifications & exact alarms so reminder calls ring reliably.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -424,230 +515,9 @@ private fun PermissionAttentionCard(
 }
 
 @Composable
-private fun NextCallHeroCard(
-    nextReminder: ReminderEntity?,
-    nowMillis: Long,
-    todayCount: Int,
-    upcomingCount: Int,
-    isSchedulingTest: Boolean,
-    onPreviewCall: (ReminderEntity) -> Unit,
-    onScheduleTest30s: () -> Unit,
-    onQuickAdd: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.35f))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF13244A),
-                            Color(0xFF1A1F4B),
-                            Color(0xFF0E1730)
-                        )
-                    )
-                )
-                .padding(20.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Top stats pills
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = ElectricBlue.copy(alpha = 0.22f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.NotificationsActive,
-                                contentDescription = null,
-                                tint = AcousticCyan,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "NEXT VOICE CALL",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFDBEAFE)
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.1f)
-                    ) {
-                        Text(
-                            text = "Today: $todayCount • Active: $upcomingCount",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFE2E8F0),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-
-                if (nextReminder != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = nextReminder.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (nextReminder.description.isNotBlank()) {
-                            Text(
-                                text = nextReminder.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFCBD5E1),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(top = 4.dp)
-                        ) {
-                            Text(
-                                text = "${DateTimeFormatterUtil.getRelativeDayLabel(nextReminder.scheduledTimeMillis, nowMillis)} • ${DateTimeFormatterUtil.formatTime(nextReminder.scheduledTimeMillis)}",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontFamily = JetBrainsMonoFontFamily
-                                ),
-                                color = AcousticCyan
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = AnswerGreen.copy(alpha = 0.2f)
-                            ) {
-                                Text(
-                                    text = DateTimeFormatterUtil.formatCountdown(
-                                        nextReminder.scheduledTimeMillis,
-                                        nowMillis
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AnswerGreen,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { onPreviewCall(nextReminder) },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AnswerGreen,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_preview_call_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Call,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Ring Now")
-                        }
-
-                        FilledTonalButton(
-                            onClick = onScheduleTest30s,
-                            enabled = !isSchedulingTest,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = Color.White.copy(alpha = 0.14f),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_test_30s_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Timer,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.action_test_30s))
-                        }
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Ready to call you on time",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Schedule a smart Hinglish voice reminder or launch a 30-second test call to try the incoming call screen.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFCBD5E1)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = onQuickAdd,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ElectricBlue,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add Reminder")
-                        }
-
-                        FilledTonalButton(
-                            onClick = onScheduleTest30s,
-                            enabled = !isSchedulingTest,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = LuminousViolet.copy(alpha = 0.35f),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_test_30s_button")
-                        ) {
-                            Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.action_test_30s))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ReminderCard(
     reminder: ReminderEntity,
+    isNextCall: Boolean,
     nowMillis: Long,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -656,17 +526,29 @@ private fun ReminderCard(
     onRescheduleCompleted: () -> Unit,
     onRingNow: () -> Unit
 ) {
+    val borderColor = if (isNextCall) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+
+    val containerColor = if (isNextCall) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("reminder_card_${reminder.id}"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        shape = RoundedCornerShape(22.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -675,17 +557,19 @@ private fun ReminderCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // Time, Day, Countdown / Repeat chips
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = DateTimeFormatterUtil.formatTime(reminder.scheduledTimeMillis),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = OutfitFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp
                             ),
                             color = if (reminder.isCompleted) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -693,21 +577,46 @@ private fun ReminderCard(
                                 MaterialTheme.colorScheme.primary
                             }
                         )
-                        Text(
-                            text = DateTimeFormatterUtil.getRelativeDayLabel(
-                                reminder.scheduledTimeMillis,
-                                nowMillis
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+                        ) {
+                            Text(
+                                text = DateTimeFormatterUtil.getRelativeDayLabel(
+                                    reminder.scheduledTimeMillis,
+                                    nowMillis
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+
+                        if (isNextCall) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = AnswerGreen.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = DateTimeFormatterUtil.formatCountdown(
+                                        reminder.scheduledTimeMillis,
+                                        nowMillis
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AnswerGreen,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
                         if (reminder.repeatInterval != RepeatInterval.NONE) {
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -729,7 +638,7 @@ private fun ReminderCard(
 
                     Text(
                         text = reminder.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -738,7 +647,7 @@ private fun ReminderCard(
                     if (reminder.description.isNotBlank()) {
                         Text(
                             text = reminder.description,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -764,25 +673,29 @@ private fun ReminderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!reminder.isCompleted) {
                         FilledTonalButton(
                             onClick = onRingNow,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(12.dp)
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = AnswerGreen.copy(alpha = 0.16f),
+                                contentColor = AnswerGreen
+                            )
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
+                                imageVector = Icons.Rounded.Call,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Simulate", style = MaterialTheme.typography.labelMedium)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Ring Now", style = MaterialTheme.typography.labelMedium)
                         }
 
                         OutlinedButton(
                             onClick = onSnooze,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(
@@ -796,7 +709,7 @@ private fun ReminderCard(
                     } else {
                         FilledTonalButton(
                             onClick = onRescheduleCompleted,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(
@@ -804,7 +717,7 @@ private fun ReminderCard(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text("Reschedule +1h", style = MaterialTheme.typography.labelMedium)
                         }
                     }
@@ -842,52 +755,153 @@ private fun ReminderCard(
 @Composable
 private fun EmptyRemindersCard(
     isCompletedTab: Boolean,
-    onCreateNew: () -> Unit,
-    onRunTestCall: () -> Unit
+    onCreateNew: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 28.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = if (isCompletedTab) Icons.Rounded.EventAvailable else Icons.Rounded.NotificationsActive,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(40.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isCompletedTab) Icons.Rounded.EventAvailable else Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
             Text(
                 text = stringResource(
                     if (isCompletedTab) R.string.empty_completed_title else R.string.empty_upcoming_title
                 ),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
+
             Text(
                 text = stringResource(
                     if (isCompletedTab) R.string.empty_completed_subtitle else R.string.empty_upcoming_subtitle
                 ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
+
             if (!isCompletedTab) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onCreateNew) {
-                        Text("Create Reminder")
-                    }
-                    OutlinedButton(onClick = onRunTestCall) {
-                        Text("Try 30s Test")
-                    }
+                Button(
+                    onClick = onCreateNew,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Create Reminder",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickTestCallFooterCard(
+    isScheduling: Boolean,
+    onScheduleTest30s: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "Try CallMate Call",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Preview a 30-second incoming call",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            FilledTonalButton(
+                onClick = onScheduleTest30s,
+                enabled = !isScheduling,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("home_test_30s_button")
+            ) {
+                Text(
+                    text = if (isScheduling) "Starting..." else "30s Test",
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         }
     }

@@ -81,7 +81,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.RepeatInterval
 import com.example.permissions.PermissionManager
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.WarningAmber
 import com.example.utils.DateTimeFormatterUtil
 import java.util.Calendar
@@ -329,7 +329,7 @@ fun AddEditReminderScreen(
                                 Text(
                                     text = DateTimeFormatterUtil.formatTime(uiState.scheduledTimeMillis),
                                     style = MaterialTheme.typography.titleSmall.copy(
-                                        fontFamily = JetBrainsMonoFontFamily
+                                        fontFamily = OutfitFontFamily
                                     ),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )

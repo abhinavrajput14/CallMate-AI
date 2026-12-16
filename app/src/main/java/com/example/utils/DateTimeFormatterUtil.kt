@@ -93,7 +93,7 @@ object DateTimeFormatterUtil {
             TimeZone.SHORT,
             Locale.US
         )
-        val dateTime = createFormatter("EEE, d MMM yyyy • h:mm:ss a", locale).format(Date(millis))
+        val dateTime = createFormatter("EEE, d MMM yyyy • h:mm a", locale).format(Date(millis))
         return "$dateTime $tzShort"
     }
 
