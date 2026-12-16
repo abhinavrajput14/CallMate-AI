@@ -12,7 +12,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,7 +73,9 @@ class IncomingCallActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
 
-        handleLaunchIntent(intent)
+        if (savedInstanceState == null) {
+            handleLaunchIntent(intent)
+        }
 
         setContent {
             CallMateTheme(forceDark = true) {
@@ -88,7 +95,14 @@ class IncomingCallActivity : ComponentActivity() {
                     }
                 }
 
-                Crossfade(targetState = uiState.phase, label = "call_phase_crossfade") { phase ->
+                AnimatedContent(
+                    targetState = uiState.phase,
+                    transitionSpec = {
+                        (fadeIn(tween(280)) + scaleIn(initialScale = 0.96f, animationSpec = tween(280)))
+                            .togetherWith(fadeOut(tween(200)))
+                    },
+                    label = "call_phase_transition"
+                ) { phase ->
                     when (phase) {
                         CallPhase.LOADING, CallPhase.ENDED -> {
                             Box(

@@ -25,6 +25,7 @@ data class AddEditReminderUiState(
     val repeatInterval: RepeatInterval = RepeatInterval.NONE,
     val ringtoneUri: String = "",
     val ringtoneTitle: String = "Default Phone Ringtone",
+    val vibrationEnabled: Boolean = true,
     val voiceAnnouncementEnabled: Boolean = true,
     val canScheduleExactAlarms: Boolean = true,
     val isLoading: Boolean = false,
@@ -71,6 +72,7 @@ class AddEditReminderViewModel(application: Application) : AndroidViewModel(appl
                         scheduledTimeMillis = defaultInitialTimeMillis(),
                         ringtoneUri = defaultSettings.ringtoneUri,
                         ringtoneTitle = defaultSettings.ringtoneTitle,
+                        vibrationEnabled = defaultSettings.vibrationEnabled,
                         canScheduleExactAlarms = PermissionManager.canScheduleExactAlarms(appContext)
                     )
                 }
@@ -92,6 +94,7 @@ class AddEditReminderViewModel(application: Application) : AndroidViewModel(appl
                         repeatInterval = existing.repeatInterval,
                         ringtoneUri = existing.ringtoneUri,
                         ringtoneTitle = resolvedTitle,
+                        vibrationEnabled = defaultSettings.vibrationEnabled,
                         voiceAnnouncementEnabled = existing.voiceAnnouncementEnabled,
                         canScheduleExactAlarms = PermissionManager.canScheduleExactAlarms(appContext),
                         isLoading = false
@@ -161,6 +164,13 @@ class AddEditReminderViewModel(application: Application) : AndroidViewModel(appl
 
     fun updateVoiceAnnouncementEnabled(enabled: Boolean) {
         _uiState.update { it.copy(voiceAnnouncementEnabled = enabled) }
+    }
+
+    fun updateVibrationEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(vibrationEnabled = enabled) }
+        viewModelScope.launch {
+            settingsStore.setVibrationEnabled(enabled)
+        }
     }
 
     fun saveReminder() {

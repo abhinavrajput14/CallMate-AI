@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,25 +32,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -70,7 +75,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -81,6 +89,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.RepeatInterval
 import com.example.permissions.PermissionManager
+import com.example.ui.components.AuroraMidnightBackdrop
+import com.example.ui.components.GlassSurfaceCard
+import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.StaggeredEntrance
+import com.example.ui.theme.AuroraBlue
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.LuminousViolet
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.WarningAmber
 import com.example.utils.DateTimeFormatterUtil
@@ -95,6 +110,7 @@ fun AddEditReminderScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var showDatePicker by remember { mutableStateOf(false) }
@@ -136,12 +152,13 @@ fun AddEditReminderScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = if (uiState.editingReminderId != null) "Edit Reminder" else "New Voice Reminder"
+                        text = if (uiState.editingReminderId != null) "Edit Voice Reminder" else "Create Voice Reminder",
+                        style = MaterialTheme.typography.titleLarge
                     )
                 },
                 navigationIcon = {
@@ -156,377 +173,448 @@ fun AddEditReminderScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
                 )
             )
         }
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            if (uiState.isLoading) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 640.dp)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // Exact Alarm transparent notice if denied
-                    if (!uiState.canScheduleExactAlarms) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = WarningAmber.copy(alpha = 0.13f),
-                            border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+        AuroraMidnightBackdrop(modifier = Modifier.padding(innerPadding)) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                if (uiState.isLoading) {
+                    CircularProgressIndicator(
+                        color = AuroraBlue,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 640.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        if (!uiState.canScheduleExactAlarms) {
+                            StaggeredEntrance(delayMillis = 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = WarningAmber.copy(alpha = 0.13f),
+                                    border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.WarningAmber,
+                                                contentDescription = null,
+                                                tint = WarningAmber
+                                            )
+                                            Text(
+                                                text = "Exact Alarm Access Disabled",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Text(
+                                            text = "Android may delay reminder calls slightly without Exact Alarm permission. You can still save using fallback timing or enable Exact Alarms now.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                context.startActivity(
+                                                    PermissionManager.createExactAlarmSettingsIntent(context)
+                                                )
+                                            }
+                                        ) {
+                                            Text("Enable Exact Alarms")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 1. Reminder Details Card (Title + Description)
+                        StaggeredEntrance(delayMillis = 30) {
+                            GlassSurfaceCard(cornerRadius = 22.dp) {
+                                Text(
+                                    text = "Reminder Details",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = AuroraBlue
+                                )
+                                OutlinedTextField(
+                                    value = uiState.title,
+                                    onValueChange = viewModel::updateTitle,
+                                    label = { Text("Reminder Title *") },
+                                    placeholder = { Text("e.g., Complete Physics Assignment") },
+                                    singleLine = true,
+                                    isError = uiState.validationError != null && uiState.title.isBlank(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = AuroraBlue,
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("reminder_title_input")
+                                )
+
+                                OutlinedTextField(
+                                    value = uiState.description,
+                                    onValueChange = viewModel::updateDescription,
+                                    label = { Text("Details for CallMate AI to speak") },
+                                    placeholder = { Text("e.g., Complete the electrostatics assignment and revise the formulas.") },
+                                    minLines = 3,
+                                    maxLines = 5,
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = LuminousViolet,
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("reminder_description_input")
+                                )
+                            }
+                        }
+
+                        // 2. Date, Time & Recurrence Card
+                        StaggeredEntrance(delayMillis = 70) {
+                            GlassSurfaceCard(cornerRadius = 22.dp) {
+                                Text(
+                                    text = "Schedule Date & Time",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = AuroraBlue
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        onClick = { showDatePicker = true },
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = Color(0xFF0A1021),
+                                        border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.32f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("reminder_date_picker_button")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.CalendarMonth,
+                                                    contentDescription = null,
+                                                    tint = AuroraBlue,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = "Date",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                text = DateTimeFormatterUtil.formatDate(uiState.scheduledTimeMillis),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
+                                        onClick = { showTimePicker = true },
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = Color(0xFF0A1021),
+                                        border = BorderStroke(1.dp, LuminousViolet.copy(alpha = 0.35f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("reminder_time_picker_button")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AccessTime,
+                                                    contentDescription = null,
+                                                    tint = LuminousViolet,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = "Time",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                text = DateTimeFormatterUtil.formatTime(uiState.scheduledTimeMillis),
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontFamily = OutfitFontFamily
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(
+                                        "+1 min" to 1,
+                                        "+5 min" to 5,
+                                        "+15 min" to 15,
+                                        "+30 min" to 30,
+                                        "+1 hour" to 60
+                                    ).forEach { (label, mins) ->
+                                        AssistChip(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                viewModel.applyQuickOffsetMinutes(mins)
+                                            },
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.WarningAmber,
+                                        imageVector = Icons.Rounded.Repeat,
                                         contentDescription = null,
-                                        tint = WarningAmber
+                                        tint = AuroraBlue,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Exact Alarm Access Disabled",
+                                        text = "Repeat Schedule",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                                Text(
-                                    text = "Android may delay reminder calls slightly without Exact Alarm permission. You can still save using fallback timing or enable Exact Alarms now.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                OutlinedButton(
-                                    onClick = {
-                                        context.startActivity(
-                                            PermissionManager.createExactAlarmSettingsIntent(context)
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    RepeatInterval.entries.forEach { interval ->
+                                        val selected = uiState.repeatInterval == interval
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                viewModel.updateRepeatInterval(interval)
+                                            },
+                                            leadingIcon = if (selected) {
+                                                { Icon(Icons.Rounded.Check, null, Modifier.size(15.dp)) }
+                                            } else null,
+                                            label = { Text(interval.shortLabel) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = ElectricBlue.copy(alpha = 0.28f),
+                                                selectedLabelColor = Color.White,
+                                                selectedLeadingIconColor = AuroraBlue
+                                            ),
+                                            modifier = Modifier.testTag("repeat_chip_${interval.name}")
                                         )
                                     }
-                                ) {
-                                    Text("Enable Exact Alarms")
                                 }
                             }
                         }
-                    }
 
-                    // Title & Description inputs
-                    OutlinedTextField(
-                        value = uiState.title,
-                        onValueChange = viewModel::updateTitle,
-                        label = { Text("Reminder Title *") },
-                        placeholder = { Text("e.g., Complete Physics Assignment") },
-                        singleLine = true,
-                        isError = uiState.validationError != null && uiState.title.isBlank(),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("reminder_title_input")
-                    )
+                        // 3. Ringtone, Vibration & AI Voice Preferences Card
+                        StaggeredEntrance(delayMillis = 110) {
+                            GlassSurfaceCard(cornerRadius = 22.dp) {
+                                Text(
+                                    text = "Call & Voice Experience",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = AuroraBlue
+                                )
 
-                    OutlinedTextField(
-                        value = uiState.description,
-                        onValueChange = viewModel::updateDescription,
-                        label = { Text("Details for CallMate AI to speak") },
-                        placeholder = { Text("e.g., Complete the electrostatics assignment and revise the formulas.") },
-                        minLines = 3,
-                        maxLines = 5,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("reminder_description_input")
-                    )
+                                Surface(
+                                    onClick = {
+                                        val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
+                                            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select Call Ringtone")
+                                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                            val existing = if (uiState.ringtoneUri.isNotBlank()) {
+                                                Uri.parse(uiState.ringtoneUri)
+                                            } else {
+                                                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                                            }
+                                            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
+                                        }
+                                        ringtonePickerLauncher.launch(pickerIntent)
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = Color(0xFF0A1021),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("reminder_ringtone_picker_row")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MusicNote,
+                                            contentDescription = null,
+                                            tint = AuroraBlue
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Call Ringtone",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = uiState.ringtoneTitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = "Change",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = AuroraBlue
+                                        )
+                                    }
+                                }
 
-                    // Native Date & Time Selection Cards
-                    Text(
-                        text = "Schedule Date & Time",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            onClick = { showDatePicker = true },
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("reminder_date_picker_button")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.CalendarMonth,
+                                        imageVector = Icons.Rounded.Vibration,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = LuminousViolet
                                     )
-                                    Text(
-                                        text = "Date",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Haptic Ring Vibration",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Vibrate rhythmically when the call arrives.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = uiState.vibrationEnabled,
+                                        onCheckedChange = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.updateVibrationEnabled(it)
+                                        },
+                                        modifier = Modifier.testTag("reminder_vibration_toggle")
                                     )
                                 }
-                                Text(
-                                    text = DateTimeFormatterUtil.formatDate(uiState.scheduledTimeMillis),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
 
-                        Surface(
-                            onClick = { showTimePicker = true },
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("reminder_time_picker_button")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.AccessTime,
+                                        imageVector = Icons.Rounded.RecordVoiceOver,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = AuroraBlue
                                     )
-                                    Text(
-                                        text = "Time",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "AI Voice Announcement",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Speak your reminder aloud naturally when you answer.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = uiState.voiceAnnouncementEnabled,
+                                        onCheckedChange = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.updateVoiceAnnouncementEnabled(it)
+                                        },
+                                        modifier = Modifier.testTag("reminder_voice_toggle")
                                     )
                                 }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = uiState.validationError != null) {
+                            uiState.validationError?.let { error ->
                                 Text(
-                                    text = DateTimeFormatterUtil.formatTime(uiState.scheduledTimeMillis),
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontFamily = OutfitFontFamily
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = error,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
                         }
-                    }
 
-                    // Quick Time Shortcuts
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            "+1 min" to 1,
-                            "+5 min" to 5,
-                            "+15 min" to 15,
-                            "+30 min" to 30,
-                            "+1 hour" to 60
-                        ).forEach { (label, mins) ->
-                            AssistChip(
-                                onClick = { viewModel.applyQuickOffsetMinutes(mins) },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-
-                    // Repeat Interval Selector
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Repeat,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Repeat Schedule",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            RepeatInterval.entries.forEach { interval ->
-                                FilterChip(
-                                    selected = uiState.repeatInterval == interval,
-                                    onClick = { viewModel.updateRepeatInterval(interval) },
-                                    label = { Text(interval.shortLabel) },
-                                    modifier = Modifier.testTag("repeat_chip_${interval.name}")
-                                )
-                            }
-                        }
-                    }
-
-                    // Ringtone Picker Card
-                    Surface(
-                        onClick = {
-                            val pickerIntent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Select Call Ringtone")
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                                val existing = if (uiState.ringtoneUri.isNotBlank()) {
-                                    Uri.parse(uiState.ringtoneUri)
+                        // Save Action
+                        StaggeredEntrance(delayMillis = 150) {
+                            GradientPrimaryButton(
+                                text = if (uiState.isSaving) {
+                                    "Scheduling Call..."
                                 } else {
-                                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                                }
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
-                            }
-                            ringtonePickerLauncher.launch(pickerIntent)
-                        },
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("reminder_ringtone_picker_row")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Call Ringtone",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = uiState.ringtoneTitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                text = "Change",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
+                                    stringResource(
+                                        if (uiState.editingReminderId != null) {
+                                            R.string.action_update_reminder
+                                        } else {
+                                            R.string.action_save_reminder
+                                        }
+                                    )
+                                },
+                                leadingIcon = Icons.Rounded.Check,
+                                enabled = !uiState.isSaving,
+                                onClick = viewModel::saveReminder,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("save_reminder_button")
                             )
                         }
-                    }
 
-                    // Voice Announcement Toggle
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.RecordVoiceOver,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "AI Voice Announcement",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Speak your reminder aloud in natural Hinglish when you answer.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = uiState.voiceAnnouncementEnabled,
-                                onCheckedChange = viewModel::updateVoiceAnnouncementEnabled,
-                                modifier = Modifier.testTag("reminder_voice_toggle")
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
-
-                    // Validation Error
-                    uiState.validationError?.let { error ->
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-
-                    // Save Button
-                    Button(
-                        onClick = viewModel::saveReminder,
-                        enabled = !uiState.isSaving,
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("save_reminder_button")
-                    ) {
-                        if (uiState.isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                        }
-                        Text(
-                            text = stringResource(
-                                if (uiState.editingReminderId != null) {
-                                    R.string.action_update_reminder
-                                } else {
-                                    R.string.action_save_reminder
-                                }
-                            ),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
         }
     }
 
-    // Native Material 3 DatePickerDialog (uses exact UTC midnight so the highlighted day matches active timezone)
     if (showDatePicker) {
         val initialUtcDateMillis = remember(uiState.scheduledTimeMillis) {
             DateTimeFormatterUtil.localMillisToUtcPickerDate(uiState.scheduledTimeMillis)
@@ -558,7 +646,6 @@ fun AddEditReminderScreen(
         }
     }
 
-    // Native Material 3 TimePicker Dialog with Clock Dial / Keyboard Input toggle
     if (showTimePicker) {
         val currentCal = remember(uiState.scheduledTimeMillis) {
             DateTimeFormatterUtil.calendarFor(uiState.scheduledTimeMillis)

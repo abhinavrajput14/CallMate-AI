@@ -38,7 +38,11 @@ class SimulatedCallForegroundService : Service() {
         }
 
         fun stopCall(context: Context, reminderId: Long = -1L) {
+            CallSessionCoordinator.markRingStopped(reminderId)
             RingtonePlayer.stop()
+            if (reminderId > 0L) {
+                NotificationHelper.cancelIncomingCallNotification(context, reminderId)
+            }
             val intent = Intent(context, SimulatedCallForegroundService::class.java).apply {
                 action = ACTION_STOP_CALL
                 putExtra(EXTRA_REMINDER_ID, reminderId)
@@ -52,6 +56,7 @@ class SimulatedCallForegroundService : Service() {
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var handleCallJob: Job? = null
     private var ringTimeoutJob: Job? = null
     private var currentReminderId: Long = -1L
 
@@ -61,31 +66,80 @@ class SimulatedCallForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP_CALL -> {
                 val id = intent.getLongExtra(EXTRA_REMINDER_ID, currentReminderId)
+                CallSessionCoordinator.markRingStopped(id)
                 stopRingingAndCleanup(id)
                 return START_NOT_STICKY
             }
             ACTION_START_INCOMING_CALL -> {
                 val reminderId = intent.getLongExtra(EXTRA_REMINDER_ID, -1L)
                 if (reminderId <= 0L) {
-                    stopSelf()
+                    startSilentForegroundAndStop()
+                    return START_NOT_STICKY
+                }
+                val ringToken = CallSessionCoordinator.beginIncomingRing(reminderId)
+                if (ringToken == null) {
+                    // A call is already active on screen; never interrupt it with a ringtone.
+                    handleCallJob?.cancel()
+                    ringTimeoutJob?.cancel()
+                    startSilentForegroundAndStop()
+                    serviceScope.launch(Dispatchers.IO) {
+                        if (!CallSessionCoordinator.isReminderActive(reminderId)) {
+                            val container = CallMateServiceLocator.get(applicationContext)
+                            val reminder = container.reminderRepository.getReminderById(reminderId)
+                            if (reminder != null && !reminder.isCompleted) {
+                                NotificationHelper.showMissedCallNotification(applicationContext, reminder)
+                            }
+                        }
+                    }
                     return START_NOT_STICKY
                 }
                 currentReminderId = reminderId
-                handleIncomingCall(reminderId)
+                handleCallJob?.cancel()
+                ringTimeoutJob?.cancel()
+                handleCallJob = handleIncomingCall(reminderId, ringToken)
             }
             else -> {
-                stopSelf()
+                startSilentForegroundAndStop()
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun handleIncomingCall(reminderId: Long) {
-        serviceScope.launch(Dispatchers.IO) {
+    private fun startSilentForegroundAndStop() {
+        try {
+            NotificationHelper.ensureChannels(applicationContext)
+            val notification = androidx.core.app.NotificationCompat.Builder(
+                applicationContext,
+                NotificationHelper.CHANNEL_INCOMING_CALL
+            )
+                .setSmallIcon(android.R.drawable.sym_action_call)
+                .setContentTitle("CallMate AI")
+                .setSilent(true)
+                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    NotificationHelper.notificationIdForReminder(0L),
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NotificationHelper.notificationIdForReminder(0L), notification)
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "Silent foreground handoff skipped", e)
+        } finally {
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            stopSelf()
+        }
+    }
+
+    private fun handleIncomingCall(reminderId: Long, ringToken: Long): Job {
+        return serviceScope.launch(Dispatchers.IO) {
             val container = CallMateServiceLocator.get(applicationContext)
             val reminder = container.reminderRepository.getReminderById(reminderId)
-            if (reminder == null) {
-                stopSelf()
+            if (reminder == null || reminder.isCompleted) {
+                startSilentForegroundAndStop()
                 return@launch
             }
             val settings = container.settingsDataStore.getCurrentSettings()
@@ -93,6 +147,13 @@ class SimulatedCallForegroundService : Service() {
             val ringtoneUri = reminder.ringtoneUri.ifBlank { settings.ringtoneUri }
             val notification = NotificationHelper.buildIncomingCallNotification(applicationContext, reminder)
             val notificationId = NotificationHelper.notificationIdForReminder(reminderId)
+
+            if (!CallSessionCoordinator.isRingGenerationValid(ringToken, reminderId)) {
+                Log.d(TAG, "Call was answered or stopped before ringing started for reminder=$reminderId")
+                NotificationHelper.cancelIncomingCallNotification(applicationContext, reminderId)
+                startSilentForegroundAndStop()
+                return@launch
+            }
 
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -107,51 +168,68 @@ class SimulatedCallForegroundService : Service() {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "startForeground failed; showing notification directly", e)
-                NotificationHelper.showIncomingCallNotification(applicationContext, reminder)
+                if (CallSessionCoordinator.isRingGenerationValid(ringToken, reminderId)) {
+                    NotificationHelper.showIncomingCallNotification(applicationContext, reminder)
+                }
+            }
+
+            if (!CallSessionCoordinator.isRingGenerationValid(ringToken, reminderId)) {
+                stopRingingAndCleanup(reminderId)
+                return@launch
             }
 
             RingtonePlayer.start(
                 context = applicationContext,
                 customRingtoneUri = ringtoneUri,
-                vibrationEnabled = settings.vibrationEnabled
+                vibrationEnabled = settings.vibrationEnabled,
+                shouldPlay = { CallSessionCoordinator.isRingGenerationValid(ringToken, reminderId) }
             )
 
             // Launch IncomingCallActivity directly when permitted (e.g., foreground / awake device).
             // When locked or backgrounded, Android's fullScreenIntent handles full-screen delivery.
-            try {
-                val callIntent = IncomingCallActivity.createIntent(
-                    context = applicationContext,
-                    reminderId = reminderId,
-                    autoAnswer = false
-                )
-                startActivity(callIntent)
-            } catch (e: Exception) {
-                Log.d(TAG, "Direct activity launch deferred to fullScreenIntent notification", e)
+            if (CallSessionCoordinator.isRingGenerationValid(ringToken, reminderId)) {
+                try {
+                    val callIntent = IncomingCallActivity.createIntent(
+                        context = applicationContext,
+                        reminderId = reminderId,
+                        autoAnswer = false
+                    )
+                    startActivity(callIntent)
+                } catch (e: Exception) {
+                    Log.d(TAG, "Direct activity launch deferred to fullScreenIntent notification", e)
+                }
             }
 
             ringTimeoutJob?.cancel()
             ringTimeoutJob = serviceScope.launch {
                 delay(RING_TIMEOUT_MS)
+                if (!CallSessionCoordinator.isRingGenerationValid(ringToken, reminderId)) {
+                    stopRingingAndCleanup(reminderId)
+                    return@launch
+                }
                 Log.d(TAG, "Incoming call timed out after 60s for reminder=$reminderId")
                 RingtonePlayer.stop()
                 NotificationHelper.cancelIncomingCallNotification(applicationContext, reminderId)
                 NotificationHelper.showMissedCallNotification(applicationContext, reminder)
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         }
     }
 
     private fun stopRingingAndCleanup(reminderId: Long) {
+        handleCallJob?.cancel()
         ringTimeoutJob?.cancel()
         RingtonePlayer.stop()
         if (reminderId > 0L) {
             NotificationHelper.cancelIncomingCallNotification(applicationContext, reminderId)
         }
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }
 
     override fun onDestroy() {
+        handleCallJob?.cancel()
         ringTimeoutJob?.cancel()
         RingtonePlayer.stop()
         serviceScope.cancel()

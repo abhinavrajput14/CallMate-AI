@@ -7,6 +7,7 @@ import android.util.Log
 import com.example.notifications.NotificationHelper
 import com.example.scheduler.ReminderAlarmScheduler
 import com.example.utils.CallMateServiceLocator
+import com.example.voice.CallSessionCoordinator
 import com.example.voice.SimulatedCallForegroundService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,16 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 val reminder = container.reminderRepository.getReminderById(reminderId)
                 if (reminder == null || reminder.isCompleted) {
                     Log.d(TAG, "Skipping alarm for missing or completed reminder=$reminderId")
+                    return@launch
+                }
+
+                if (CallSessionCoordinator.isAnyCallActive()) {
+                    if (CallSessionCoordinator.isReminderActive(reminderId)) {
+                        Log.d(TAG, "Skipping duplicate alarm for currently active call reminder=$reminderId")
+                    } else {
+                        Log.d(TAG, "Active call in progress; posting non-intrusive reminder alert for reminder=$reminderId")
+                        NotificationHelper.showMissedCallNotification(appContext, reminder)
+                    }
                     return@launch
                 }
 

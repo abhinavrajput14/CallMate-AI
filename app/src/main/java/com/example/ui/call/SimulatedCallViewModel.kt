@@ -11,6 +11,7 @@ import com.example.notifications.NotificationHelper
 import com.example.utils.CallMateServiceLocator
 import com.example.utils.DateTimeFormatterUtil
 import com.example.voice.CallMateTtsManager
+import com.example.voice.CallSessionCoordinator
 import com.example.voice.RingtonePlayer
 import com.example.voice.SimulatedCallForegroundService
 import com.example.voice.VoiceInputController
@@ -71,12 +72,14 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
     private val appContext = application.applicationContext
     private val container = CallMateServiceLocator.get(appContext)
     private val repository = container.reminderRepository
+    private val alarmScheduler = container.alarmScheduler
     private val settingsStore = container.settingsDataStore
     private val aiAssistant = container.aiAssistant
 
     private val _uiState = MutableStateFlow(SimulatedCallUiState())
     val uiState: StateFlow<SimulatedCallUiState> = _uiState.asStateFlow()
 
+    private var initJob: Job? = null
     private var timerJob: Job? = null
     private var clockJob: Job? = null
     private var aiJob: Job? = null
@@ -152,25 +155,37 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun initializeCall(reminderId: Long, autoAnswer: Boolean, previewMode: Boolean) {
-        if (initializedForId == reminderId && _uiState.value.phase != CallPhase.LOADING) {
-            if (autoAnswer && _uiState.value.phase == CallPhase.RINGING) {
+        val currentPhase = _uiState.value.phase
+        if (currentPhase == CallPhase.ACTIVE || currentPhase == CallPhase.ENDED) {
+            return
+        }
+        if (initializedForId == reminderId) {
+            if (autoAnswer && currentPhase == CallPhase.RINGING) {
                 answerCall()
             }
             return
         }
         initializedForId = reminderId
 
-        viewModelScope.launch {
+        initJob?.cancel()
+        initJob = viewModelScope.launch {
             val settings = settingsStore.getCurrentSettings()
             DateTimeFormatterUtil.applyTimeZoneOption(settings.timeZoneOption)
             val reminder = repository.getReminderById(reminderId)
             if (reminder == null) {
+                CallSessionCoordinator.markCallEnded(reminderId)
                 _uiState.update {
                     it.copy(
                         phase = CallPhase.ENDED,
                         statusNotice = "Reminder no longer exists."
                     )
                 }
+                return@launch
+            }
+
+            // Re-check phase in case user answered or dismissed while loading
+            val latestPhase = _uiState.value.phase
+            if (latestPhase == CallPhase.ACTIVE || latestPhase == CallPhase.ENDED) {
                 return@launch
             }
 
@@ -182,6 +197,11 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
                 reminder = reminder,
                 language = settings.assistantLanguage
             )
+
+            if (autoAnswer) {
+                CallSessionCoordinator.markCallAnswered(reminder.id)
+                alarmScheduler.cancelReminder(reminder.id)
+            }
 
             _uiState.update {
                 it.copy(
@@ -202,12 +222,18 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
                 startActiveCallSession(reminder, settings, script, followUpPrompt)
             } else {
                 _uiState.update { it.copy(isMediaVolumeMuted = ttsManager.isMediaVolumeMuted()) }
-                if (!RingtonePlayer.isPlaying) {
+                if (!RingtonePlayer.isPlaying &&
+                    _uiState.value.phase == CallPhase.RINGING &&
+                    !CallSessionCoordinator.isAnyCallActive()
+                ) {
                     val ringtoneUri = reminder.ringtoneUri.ifBlank { settings.ringtoneUri }
                     RingtonePlayer.start(
                         context = appContext,
                         customRingtoneUri = ringtoneUri,
-                        vibrationEnabled = settings.vibrationEnabled
+                        vibrationEnabled = settings.vibrationEnabled,
+                        shouldPlay = {
+                            _uiState.value.phase == CallPhase.RINGING && !CallSessionCoordinator.isAnyCallActive()
+                        }
                     )
                 }
             }
@@ -216,7 +242,12 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
 
     fun answerCall() {
         val state = _uiState.value
+        if (state.phase == CallPhase.ACTIVE || state.phase == CallPhase.ENDED) return
         val reminder = state.reminder ?: return
+
+        CallSessionCoordinator.markCallAnswered(reminder.id)
+        // Cancel any pending alarm for this same reminder (e.g., if opened early via Ring Now or Test Call)
+        alarmScheduler.cancelReminder(reminder.id)
         stopRingingImmediately(reminder.id)
         _uiState.update { it.copy(phase = CallPhase.ACTIVE) }
         val followUpPrompt = VoiceScriptGenerator.generateFollowUpPrompt(
@@ -264,7 +295,8 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
     }
 
     fun declineCall() {
-        val reminderId = _uiState.value.reminder?.id ?: -1L
+        val reminderId = _uiState.value.reminder?.id ?: initializedForId
+        CallSessionCoordinator.markCallEnded(reminderId)
         stopRingingImmediately(reminderId)
         ttsManager.stop()
         voiceInputController.stopListening()
@@ -273,6 +305,7 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
 
     fun snoozeCall(minutes: Int = 5) {
         val reminder = _uiState.value.reminder ?: return
+        CallSessionCoordinator.markCallEnded(reminder.id)
         stopRingingImmediately(reminder.id)
         ttsManager.stop()
         voiceInputController.stopListening()
@@ -289,7 +322,9 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
 
     fun endCall(markCompleted: Boolean = true) {
         val reminder = _uiState.value.reminder
-        stopRingingImmediately(reminder?.id ?: -1L)
+        val reminderId = reminder?.id ?: initializedForId
+        CallSessionCoordinator.markCallEnded(reminderId)
+        stopRingingImmediately(reminderId)
         ttsManager.stop()
         voiceInputController.stopListening()
         aiJob?.cancel()
@@ -459,10 +494,14 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
     }
 
     override fun onCleared() {
+        initJob?.cancel()
         timerJob?.cancel()
         clockJob?.cancel()
         aiJob?.cancel()
+        val reminderId = _uiState.value.reminder?.id ?: initializedForId
+        CallSessionCoordinator.markCallEnded(reminderId)
         RingtonePlayer.stop()
+        SimulatedCallForegroundService.stopCall(appContext, reminderId)
         ttsManager.shutdown()
         voiceInputController.destroy()
         super.onCleared()

@@ -7,18 +7,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -40,10 +37,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -51,23 +49,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Snooze
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
@@ -81,6 +79,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -91,11 +90,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -106,9 +101,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -118,14 +116,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.RepeatInterval
 import com.example.database.ReminderEntity
+import com.example.permissions.PermissionStatusSnapshot
 import com.example.ui.call.IncomingCallActivity
+import com.example.ui.components.AuroraMidnightBackdrop
+import com.example.ui.components.CallMateFloatingAiOrb
+import com.example.ui.components.GlassSurfaceCard
+import com.example.ui.components.GlowingBellIllustration
+import com.example.ui.components.GlowingPhoneIllustration
+import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.PulsingStatusDot
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.theme.AcousticCyan
 import com.example.ui.theme.AnswerGreen
+import com.example.ui.theme.AuroraBlue
 import com.example.ui.theme.DeclineRed
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.LuminousViolet
 import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.RoyalPurple
 import com.example.utils.DateTimeFormatterUtil
 
 @Composable
@@ -165,265 +173,234 @@ fun HomeScreen(
         }
     }
 
-    val primaryGlowColor = MaterialTheme.colorScheme.primary
-    val secondaryGlowColor = MaterialTheme.colorScheme.secondary
+    val displayedList = if (selectedTab == 0) {
+        uiState.upcomingReminders
+    } else {
+        uiState.completedReminders
+    }
+
+    // One prominent Create Reminder button at a time:
+    // Empty Upcoming state shows the primary gradient Create Reminder button;
+    // when reminders exist (or on Completed tab), show the single floating Create Reminder button.
+    val showFab = !(selectedTab == 0 && uiState.upcomingReminders.isEmpty())
 
     Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            val fabInteraction = remember { MutableInteractionSource() }
-            val fabPressed by fabInteraction.collectIsPressedAsState()
-            val fabScale by animateFloatAsState(
-                targetValue = if (fabPressed) 0.94f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "fab_scale"
-            )
-            ExtendedFloatingActionButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onAddReminder()
-                },
-                interactionSource = fabInteraction,
-                icon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.action_add_reminder)
-                    )
-                },
-                text = {
-                    Text(
-                        text = stringResource(R.string.action_add_reminder),
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = fabScale
-                        scaleY = fabScale
-                    }
-                    .testTag("home_add_reminder_fab")
-            )
+            AnimatedVisibility(
+                visible = showFab,
+                enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
+                exit = scaleOut() + fadeOut()
+            ) {
+                val fabInteraction = remember { MutableInteractionSource() }
+                val fabPressed by fabInteraction.collectIsPressedAsState()
+                val fabScale by animateFloatAsState(
+                    targetValue = if (fabPressed) 0.94f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "fab_scale"
+                )
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAddReminder()
+                    },
+                    interactionSource = fabInteraction,
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.action_add_reminder)
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = "Create Reminder",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    },
+                    containerColor = ElectricBlue,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = fabScale
+                            scaleY = fabScale
+                        }
+                        .testTag("home_add_reminder_fab")
+                )
+            }
         }
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                primaryGlowColor.copy(alpha = 0.16f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.16f, size.height * 0.05f),
-                            radius = size.width * 0.9f
-                        )
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                secondaryGlowColor.copy(alpha = 0.12f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.92f, size.height * 0.14f),
-                            radius = size.width * 0.72f
-                        )
-                    )
-                }
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
+        AuroraMidnightBackdrop(
+            modifier = Modifier.padding(innerPadding)
         ) {
-            LazyColumn(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    top = 18.dp,
-                    bottom = 112.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .windowInsetsPadding(WindowInsets.statusBars),
+                contentAlignment = Alignment.TopCenter
             ) {
-                // Clean, Interactive Header: Avatar, Greeting, Date & Time, Settings
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_callmate_avatar_1797346712669),
-                                contentDescription = stringResource(R.string.app_name),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        width = 2.dp,
-                                        brush = Brush.linearGradient(listOf(ElectricBlue, LuminousViolet, AcousticCyan)),
-                                        shape = CircleShape
-                                    )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 680.dp),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 14.dp,
+                        bottom = if (showFab) 96.dp else 28.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // 1. Branded CallMate AI Header
+                    item(key = "branded_header") {
+                        StaggeredEntrance(delayMillis = 0) {
+                            BrandedTopBar(onOpenSettings = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onOpenSettings()
+                            })
+                        }
+                    }
+
+                    // 2. Dynamic Greeting, Current Date & Floating AI Orb
+                    item(key = "greeting_orb_row") {
+                        StaggeredEntrance(delayMillis = 50) {
+                            GreetingAndOrbHeroRow(
+                                greeting = uiState.greeting,
+                                nowMillis = uiState.nowMillis,
+                                clockHeader = uiState.currentClockHeader
                             )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = uiState.greeting,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = MaterialTheme.colorScheme.onBackground
+                        }
+                    }
+
+                    // 3. Visually Prominent Next Reminder OR Permissions Setup Spotlight Card
+                    if (uiState.nextUpcomingReminder != null) {
+                        item(key = "next_reminder_spotlight") {
+                            StaggeredEntrance(delayMillis = 90) {
+                                NextReminderSpotlightCard(
+                                    reminder = uiState.nextUpcomingReminder!!,
+                                    nowMillis = uiState.nowMillis,
+                                    onRingNow = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        context.startActivity(
+                                            IncomingCallActivity.createIntent(
+                                                context = context,
+                                                reminderId = uiState.nextUpcomingReminder!!.id,
+                                                autoAnswer = false,
+                                                previewMode = true
+                                            )
+                                        )
+                                    },
+                                    onEdit = { onEditReminder(uiState.nextUpcomingReminder!!.id) }
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    PulsingStatusDot(color = AnswerGreen)
-                                    Text(
-                                        text = uiState.currentClockHeader,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                             }
                         }
+                    }
 
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onOpenSettings()
+                    if (!uiState.permissions.allCoreCallPermissionsGranted) {
+                        item(key = "permissions_card") {
+                            StaggeredEntrance(delayMillis = 120) {
+                                PermissionsActionCard(
+                                    permissions = uiState.permissions,
+                                    onRequestNotifications = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            onOpenSettings()
+                                        }
+                                    },
+                                    onReviewSetup = onOpenSettings
+                                )
+                            }
+                        }
+                    } else if (uiState.nextUpcomingReminder == null) {
+                        item(key = "permissions_ready_pill") {
+                            StaggeredEntrance(delayMillis = 110) {
+                                CallReadinessBanner(onOpenSettings = onOpenSettings)
+                            }
+                        }
+                    }
+
+                    // 4. Modern Upcoming / Completed Segmented Control with Counts
+                    item(key = "segmented_control") {
+                        StaggeredEntrance(delayMillis = 150) {
+                            HomeSegmentedControl(
+                                selectedTab = selectedTab,
+                                upcomingCount = uiState.upcomingReminders.size,
+                                completedCount = uiState.completedReminders.size,
+                                onSelectTab = { tab ->
+                                    if (selectedTab != tab) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedTab = tab
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // 5. Reminder Cards or Animated Empty State
+                    if (displayedList.isEmpty()) {
+                        item(key = "empty_state_$selectedTab") {
+                            StaggeredEntrance(delayMillis = 190) {
+                                HomeEmptyStateCard(
+                                    isCompletedTab = selectedTab == 1,
+                                    onCreateReminder = onAddReminder,
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
+                        }
+                    } else {
+                        items(displayedList, key = { it.id }) { reminder ->
+                            val isNext = selectedTab == 0 && uiState.nextUpcomingReminder?.id == reminder.id
+                            HomeReminderCard(
+                                reminder = reminder,
+                                isNext = isNext,
+                                nowMillis = uiState.nowMillis,
+                                onEdit = { onEditReminder(reminder.id) },
+                                onDelete = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.deleteReminder(reminder.id)
                                 },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("home_settings_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = "Settings",
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Compact Permission Attention Banner (only if needed)
-                if (!uiState.permissions.allCoreCallPermissionsGranted) {
-                    item {
-                        PermissionAttentionCard(
-                            missingCount = uiState.permissions.missingCoreCount,
-                            needsNotification = !uiState.permissions.hasNotifications,
-                            onRequestNotifications = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    onOpenSettings()
-                                }
-                            },
-                            onOpenSettings = onOpenSettings
-                        )
-                    }
-                }
-
-                // Sleek Segmented Pill Tabs: Upcoming vs Completed
-                item {
-                    RemindersSegmentedTabs(
-                        selectedTab = selectedTab,
-                        upcomingCount = uiState.upcomingReminders.size,
-                        completedCount = uiState.completedReminders.size,
-                        onSelectTab = { tab ->
-                            if (selectedTab != tab) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedTab = tab
-                            }
-                        }
-                    )
-                }
-
-                // Reminder Cards or Clean Empty State
-                val displayedList = if (selectedTab == 0) {
-                    uiState.upcomingReminders
-                } else {
-                    uiState.completedReminders
-                }
-
-                if (displayedList.isEmpty()) {
-                    item(key = "empty_state_${selectedTab}") {
-                        EmptyRemindersCard(
-                            isCompletedTab = selectedTab == 1,
-                            onCreateNew = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onAddReminder()
-                            },
-                            modifier = Modifier.animateItem()
-                        )
-                    }
-                } else {
-                    items(displayedList, key = { it.id }) { reminder ->
-                        val isNextCall = selectedTab == 0 && uiState.nextUpcomingReminder?.id == reminder.id
-                        ReminderCard(
-                            reminder = reminder,
-                            isNextCall = isNextCall,
-                            nowMillis = uiState.nowMillis,
-                            onEdit = { onEditReminder(reminder.id) },
-                            onDelete = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                viewModel.deleteReminder(reminder.id)
-                            },
-                            onComplete = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.completeReminder(reminder)
-                            },
-                            onSnooze = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.snoozeReminder(reminder.id, 10)
-                            },
-                            onRescheduleCompleted = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.rescheduleCompletedForLater(reminder, 60)
-                            },
-                            onRingNow = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                context.startActivity(
-                                    IncomingCallActivity.createIntent(
-                                        context = context,
-                                        reminderId = reminder.id,
-                                        autoAnswer = false,
-                                        previewMode = true
+                                onComplete = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.completeReminder(reminder)
+                                },
+                                onSnooze = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.snoozeReminder(reminder.id, 10)
+                                },
+                                onRescheduleCompleted = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.rescheduleCompletedForLater(reminder, 60)
+                                },
+                                onRingNow = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    context.startActivity(
+                                        IncomingCallActivity.createIntent(
+                                            context = context,
+                                            reminderId = reminder.id,
+                                            autoAnswer = false,
+                                            previewMode = true
+                                        )
                                     )
-                                )
-                            },
-                            modifier = Modifier.animateItem()
-                        )
-                    }
-                }
-
-                // Compact 30s Test Call block tucked cleanly at the very bottom
-                item(key = "footer_test_call") {
-                    QuickTestCallFooterCard(
-                        isScheduling = uiState.isSchedulingTestCall,
-                        onScheduleTest30s = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.scheduleTestCallIn30Seconds()
+                                },
+                                modifier = Modifier.animateItem()
+                            )
                         }
-                    )
+                    }
+
+                    // 6. Rich Test Call Card with Phone Illustration
+                    item(key = "test_call_card") {
+                        StaggeredEntrance(delayMillis = 220) {
+                            RichTestCallCard(
+                                isScheduling = uiState.isSchedulingTestCall,
+                                onTestCallNow = {
+                                    viewModel.scheduleTestCallIn30Seconds()
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -431,50 +408,408 @@ fun HomeScreen(
 }
 
 @Composable
-private fun PulsingStatusDot(color: Color) {
-    val infiniteTransition = rememberInfiniteTransition(label = "status_dot")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dot_scale"
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dot_alpha"
+private fun BrandedTopBar(onOpenSettings: () -> Unit) {
+    val settingsInteraction = remember { MutableInteractionSource() }
+    val settingsPressed by settingsInteraction.collectIsPressedAsState()
+    val settingsScale by animateFloatAsState(
+        targetValue = if (settingsPressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "home_settings_scale"
     )
 
-    Box(
-        modifier = Modifier.size(12.dp),
-        contentAlignment = Alignment.Center
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .scale(pulseScale)
-                .alpha(pulseAlpha)
-                .clip(CircleShape)
-                .background(color.copy(alpha = 0.35f))
-        )
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .border(
+                        width = 1.8.dp,
+                        brush = Brush.linearGradient(listOf(AuroraBlue, ElectricBlue, LuminousViolet)),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_callmate_avatar_1797346712669),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontWeight = FontWeight.Bold
+                            )
+                        ) {
+                            append("CallMate ")
+                        }
+                        withStyle(
+                            SpanStyle(
+                                color = AuroraBlue,
+                                fontWeight = FontWeight.Bold
+                            )
+                        ) {
+                            append("AI")
+                        }
+                    },
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = OutfitFontFamily,
+                        fontSize = 22.sp
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Your Personal Voice Reminder",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFF101933).copy(alpha = 0.85f),
+            border = BorderStroke(1.dp, Color(0xFF28385E)),
+            modifier = Modifier.graphicsLayer {
+                scaleX = settingsScale
+                scaleY = settingsScale
+            }
+        ) {
+            IconButton(
+                onClick = onOpenSettings,
+                interactionSource = settingsInteraction,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("home_settings_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = "Settings",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun RemindersSegmentedTabs(
+private fun GreetingAndOrbHeroRow(
+    greeting: String,
+    nowMillis: Long,
+    clockHeader: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "$greeting! \uD83D\uDC4B",
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CalendarMonth,
+                    contentDescription = null,
+                    tint = AuroraBlue,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = DateTimeFormatterUtil.formatShortDate(nowMillis) +
+                        " • " + DateTimeFormatterUtil.formatTime(nowMillis),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PulsingStatusDot(color = AnswerGreen)
+                Text(
+                    text = clockHeader.substringAfterLast(" "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AnswerGreen
+                )
+                Text(
+                    text = "• Active Assistant",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        CallMateFloatingAiOrb(size = 94.dp)
+    }
+}
+
+@Composable
+private fun NextReminderSpotlightCard(
+    reminder: ReminderEntity,
+    nowMillis: Long,
+    onRingNow: () -> Unit,
+    onEdit: () -> Unit
+) {
+    GlassSurfaceCard(
+        highlighted = true,
+        cornerRadius = 24.dp,
+        onClick = onEdit
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            GlowingBellIllustration(size = 72.dp, animate = true)
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = ElectricBlue.copy(alpha = 0.25f),
+                        border = BorderStroke(1.dp, AuroraBlue.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = "Next Reminder",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFE0F2FE),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = AnswerGreen.copy(alpha = 0.18f)
+                    ) {
+                        Text(
+                            text = DateTimeFormatterUtil.formatCountdown(
+                                reminder.scheduledTimeMillis,
+                                nowMillis
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AnswerGreen,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = reminder.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text = "${DateTimeFormatterUtil.getRelativeDayLabel(reminder.scheduledTimeMillis, nowMillis)} • ${DateTimeFormatterUtil.formatTime(reminder.scheduledTimeMillis)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AuroraBlue
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GradientPrimaryButton(
+                text = "Ring Now",
+                leadingIcon = Icons.Rounded.Call,
+                onClick = onRingNow,
+                gradientColors = listOf(AnswerGreen, Color(0xFF059669)),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("home_next_ring_now_button")
+            )
+
+            OutlinedButton(
+                onClick = onEdit,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, Color(0xFF334776)),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 50.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Edit Call", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionsActionCard(
+    permissions: PermissionStatusSnapshot,
+    onRequestNotifications: () -> Unit,
+    onReviewSetup: () -> Unit
+) {
+    GlassSurfaceCard(
+        highlighted = true,
+        cornerRadius = 24.dp
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            GlowingBellIllustration(size = 68.dp, animate = true)
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = ElectricBlue.copy(alpha = 0.24f),
+                    border = BorderStroke(1.dp, AuroraBlue.copy(alpha = 0.4f))
+                ) {
+                    Text(
+                        text = "Call Readiness",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFE0F2FE),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+
+                Text(
+                    text = "${permissions.missingCoreCount} Call Permission${if (permissions.missingCoreCount > 1) "s" else ""} Recommended",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White
+                )
+
+                Text(
+                    text = "Allow notifications & exact alarms for reliable calls.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (!permissions.hasNotifications) {
+                GradientPrimaryButton(
+                    text = "Allow Notifications",
+                    leadingIcon = Icons.Rounded.NotificationsActive,
+                    onClick = onRequestNotifications,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_grant_notifications_button")
+                )
+            }
+
+            OutlinedButton(
+                onClick = onReviewSetup,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, Color(0xFF334776)),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 50.dp)
+                    .testTag("home_fix_permissions_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = AuroraBlue,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Review Setup",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallReadinessBanner(onOpenSettings: () -> Unit) {
+    GlassSurfaceCard(
+        cornerRadius = 20.dp,
+        onClick = onOpenSettings
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                PulsingStatusDot(color = AnswerGreen)
+                Text(
+                    text = "Call System Ready • Exact Alarms & Alerts Active",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = "Settings",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeSegmentedControl(
     selectedTab: Int,
     upcomingCount: Int,
     completedCount: Int,
@@ -482,9 +817,10 @@ private fun RemindersSegmentedTabs(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(50),
+        color = Color(0xFF0B1124),
+        border = BorderStroke(1.dp, Color(0xFF223055)),
+        shadowElevation = 3.dp
     ) {
         Row(
             modifier = Modifier
@@ -492,7 +828,7 @@ private fun RemindersSegmentedTabs(
                 .padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            SegmentedTabItem(
+            SegmentedPillTab(
                 selected = selectedTab == 0,
                 label = "Upcoming",
                 count = upcomingCount,
@@ -502,7 +838,7 @@ private fun RemindersSegmentedTabs(
                     .weight(1f)
                     .testTag("home_tab_upcoming")
             )
-            SegmentedTabItem(
+            SegmentedPillTab(
                 selected = selectedTab == 1,
                 label = "Completed",
                 count = completedCount,
@@ -517,7 +853,7 @@ private fun RemindersSegmentedTabs(
 }
 
 @Composable
-private fun SegmentedTabItem(
+private fun SegmentedPillTab(
     selected: Boolean,
     label: String,
     count: Int,
@@ -525,24 +861,26 @@ private fun SegmentedTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "tab_scale"
-    )
-
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        animationSpec = tween(220),
-        label = "tab_bg"
+        label = "seg_scale"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = tween(220),
-        label = "tab_fg"
+        label = "seg_fg"
     )
+
+    val bgModifier = if (selected) {
+        Modifier.background(
+            Brush.horizontalGradient(listOf(ElectricBlue, LuminousViolet))
+        )
+    } else {
+        Modifier.background(Color.Transparent)
+    }
 
     Row(
         modifier = modifier
@@ -551,11 +889,11 @@ private fun SegmentedTabItem(
                 scaleY = scale
             }
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(containerColor)
+            .clip(RoundedCornerShape(50))
+            .then(bgModifier)
             .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
+                interactionSource = interaction,
+                indication = ripple(color = Color.White),
                 onClick = onClick
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -569,104 +907,25 @@ private fun SegmentedTabItem(
             modifier = Modifier.size(17.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = contentColor,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-            }
-        ) {
-            AnimatedContent(
-                targetState = count,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "tab_count"
-            ) { value ->
-                Text(
-                    text = value.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-            }
+        AnimatedContent(
+            targetState = "$label ($count)",
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "seg_text"
+        ) { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1
+            )
         }
     }
 }
 
 @Composable
-private fun PermissionAttentionCard(
-    missingCount: Int,
-    needsNotification: Boolean,
-    onRequestNotifications: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = WarningAmber.copy(alpha = 0.11f),
-        border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.42f))
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.WarningAmber,
-                    contentDescription = null,
-                    tint = WarningAmber
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "$missingCount Call Permission${if (missingCount > 1) "s" else ""} Needed",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Allow notifications & exact alarms so reminder calls ring reliably.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (needsNotification) {
-                    FilledTonalButton(
-                        onClick = onRequestNotifications,
-                        modifier = Modifier.testTag("home_grant_notifications_button")
-                    ) {
-                        Text("Allow Notifications")
-                    }
-                }
-                OutlinedButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.testTag("home_fix_permissions_button")
-                ) {
-                    Text("Review Setup")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReminderCard(
+private fun HomeReminderCard(
     reminder: ReminderEntity,
-    isNextCall: Boolean,
+    isNext: Boolean,
     nowMillis: Long,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -679,330 +938,272 @@ private fun ReminderCard(
     val haptic = LocalHapticFeedback.current
     var expanded by remember(reminder.id) { mutableStateOf(false) }
 
-    val cardInteraction = remember { MutableInteractionSource() }
-    val cardPressed by cardInteraction.collectIsPressedAsState()
-    val cardScale by animateFloatAsState(
-        targetValue = if (cardPressed) 0.98f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "card_scale"
-    )
-
-    val borderColor = if (isNextCall) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
-    }
-
-    val containerColor = if (isNextCall) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = cardScale
-                scaleY = cardScale
-            }
-            .testTag("reminder_card_${reminder.id}"),
-        shape = RoundedCornerShape(22.dp),
-        color = containerColor,
-        border = BorderStroke(if (isNextCall) 1.5.dp else 1.dp, borderColor),
+    GlassSurfaceCard(
+        modifier = modifier.testTag("reminder_card_${reminder.id}"),
+        highlighted = isNext,
+        cornerRadius = 22.dp,
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             expanded = !expanded
-        },
-        interactionSource = cardInteraction
+        }
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = DateTimeFormatterUtil.formatTime(reminder.scheduledTimeMillis),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontFamily = OutfitFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 21.sp
-                            ),
-                            color = if (reminder.isCompleted) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.68f)
-                        ) {
-                            Text(
-                                text = DateTimeFormatterUtil.getRelativeDayLabel(
-                                    reminder.scheduledTimeMillis,
-                                    nowMillis
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
-
-                        if (isNextCall) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = AnswerGreen.copy(alpha = 0.16f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    PulsingStatusDot(color = AnswerGreen)
-                                    Text(
-                                        text = DateTimeFormatterUtil.formatCountdown(
-                                            reminder.scheduledTimeMillis,
-                                            nowMillis
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = AnswerGreen
-                                    )
-                                }
-                            }
-                        }
-
-                        if (reminder.repeatInterval != RepeatInterval.NONE) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Repeat,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = reminder.repeatInterval.shortLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     Text(
-                        text = reminder.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = if (expanded) 4 else 2,
-                        overflow = TextOverflow.Ellipsis
+                        text = DateTimeFormatterUtil.formatTime(reminder.scheduledTimeMillis),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp
+                        ),
+                        color = if (reminder.isCompleted) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            AuroraBlue
+                        }
                     )
 
-                    if (reminder.description.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF1A2546)
+                    ) {
                         Text(
-                            text = reminder.description,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = DateTimeFormatterUtil.getRelativeDayLabel(
+                                reminder.scheduledTimeMillis,
+                                nowMillis
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = if (expanded) 6 else 2,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
+                    }
+
+                    if (reminder.repeatInterval != RepeatInterval.NONE) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = LuminousViolet.copy(alpha = 0.22f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Repeat,
+                                    contentDescription = null,
+                                    tint = Color(0xFFDDD6FE),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = reminder.repeatInterval.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFDDD6FE)
+                                )
+                            }
+                        }
                     }
                 }
 
-                IconButton(
-                    onClick = onEdit,
-                    modifier = Modifier.testTag("reminder_edit_${reminder.id}")
+                Text(
+                    text = reminder.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = if (expanded) 4 else 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (reminder.description.isNotBlank()) {
+                    Text(
+                        text = reminder.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) 6 else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onEdit,
+                modifier = Modifier.testTag("reminder_edit_${reminder.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = "Edit reminder",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF0A1021),
+                border = BorderStroke(1.dp, Color(0xFF1F2B4A))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = DateTimeFormatterUtil.formatDateTime(reminder.scheduledTimeMillis),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MusicNote,
+                                    contentDescription = null,
+                                    tint = AuroraBlue,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = reminder.ringtoneTitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RecordVoiceOver,
+                                    contentDescription = null,
+                                    tint = LuminousViolet,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (reminder.voiceAnnouncementEnabled) "AI Voice On" else "Voice Off",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    TextButton(onClick = onEdit) {
+                        Text("Edit")
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!reminder.isCompleted) {
+                    FilledTonalButton(
+                        onClick = onRingNow,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = AnswerGreen.copy(alpha = 0.16f),
+                            contentColor = AnswerGreen
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Call,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Ring Now", style = MaterialTheme.typography.labelMedium)
+                    }
+
+                    OutlinedButton(
+                        onClick = onSnooze,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Snooze,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("+10m", style = MaterialTheme.typography.labelMedium)
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = onRescheduleCompleted,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Restore,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Reschedule +1h", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { expanded = !expanded }) {
                     Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Edit reminder",
+                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (expanded) "Collapse details" else "Expand details",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-
-            // Expandable quick metadata drawer when user taps a card
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = DateTimeFormatterUtil.formatDateTime(reminder.scheduledTimeMillis),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MusicNote,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = reminder.ringtoneTitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.RecordVoiceOver,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = if (reminder.voiceAnnouncementEnabled) "AI Voice On" else "Voice Off",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
-                        TextButton(onClick = onEdit) {
-                            Text("Edit")
-                        }
-                    }
-                }
-            }
-
-            // Action row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!reminder.isCompleted) {
-                        FilledTonalButton(
-                            onClick = onRingNow,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = AnswerGreen.copy(alpha = 0.16f),
-                                contentColor = AnswerGreen
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Call,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Ring Now", style = MaterialTheme.typography.labelMedium)
-                        }
-
-                        OutlinedButton(
-                            onClick = onSnooze,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Snooze,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("+10m", style = MaterialTheme.typography.labelMedium)
-                        }
-                    } else {
-                        FilledTonalButton(
-                            onClick = onRescheduleCompleted,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Restore,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Reschedule +1h", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { expanded = !expanded }) {
-                        Icon(
-                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (expanded) "Collapse details" else "Expand details",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (!reminder.isCompleted) {
-                        IconButton(
-                            onClick = onComplete,
-                            modifier = Modifier.testTag("reminder_complete_${reminder.id}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "Mark completed",
-                                tint = AnswerGreen
-                            )
-                        }
-                    }
+                if (!reminder.isCompleted) {
                     IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.testTag("reminder_delete_${reminder.id}")
+                        onClick = onComplete,
+                        modifier = Modifier.testTag("reminder_complete_${reminder.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Delete reminder",
-                            tint = DeclineRed.copy(alpha = 0.88f)
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Mark completed",
+                            tint = AnswerGreen
                         )
                     }
+                }
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("reminder_delete_${reminder.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete reminder",
+                        tint = DeclineRed.copy(alpha = 0.88f)
+                    )
                 }
             }
         }
@@ -1010,214 +1211,128 @@ private fun ReminderCard(
 }
 
 @Composable
-private fun EmptyRemindersCard(
+private fun HomeEmptyStateCard(
     isCompletedTab: Boolean,
-    onCreateNew: () -> Unit,
+    onCreateReminder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "empty_aura")
-    val auraScale by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "empty_aura_scale"
-    )
-
-    val buttonInteraction = remember { MutableInteractionSource() }
-    val buttonPressed by buttonInteraction.collectIsPressedAsState()
-    val buttonScale by animateFloatAsState(
-        targetValue = if (buttonPressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "empty_cta_scale"
-    )
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 28.dp, vertical = 42.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier.size(84.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(84.dp)
-                        .scale(auraScale)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.08f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f))
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                            CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isCompletedTab) Icons.Rounded.EventAvailable else Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
-            }
+        GlowingBellIllustration(
+            size = 108.dp,
+            animate = !isCompletedTab
+        )
 
-            Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = if (isCompletedTab) "No Completed Reminders" else "No Upcoming Reminders",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center
+        )
 
-            Text(
-                text = stringResource(
-                    if (isCompletedTab) R.string.empty_completed_title else R.string.empty_upcoming_title
-                ),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
+        Text(
+            text = if (isCompletedTab) {
+                "Answered and completed voice reminder calls will appear neatly here."
+            } else {
+                "Create your first AI voice reminder and let CallMate take care of the rest."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 310.dp)
+        )
+
+        if (!isCompletedTab) {
+            Spacer(modifier = Modifier.height(6.dp))
+            GradientPrimaryButton(
+                text = "Create Reminder",
+                leadingIcon = Icons.Rounded.Add,
+                onClick = onCreateReminder,
+                gradientColors = listOf(ElectricBlue, LuminousViolet),
+                contentPadding = PaddingValues(horizontal = 30.dp, vertical = 15.dp),
+                modifier = Modifier.testTag("home_empty_create_reminder_button")
             )
-
-            Text(
-                text = stringResource(
-                    if (isCompletedTab) R.string.empty_completed_subtitle else R.string.empty_upcoming_subtitle
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-
-            if (!isCompletedTab) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = onCreateNew,
-                    interactionSource = buttonInteraction,
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 26.dp, vertical = 14.dp),
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = buttonScale
-                            scaleY = buttonScale
-                        }
-                        .heightIn(min = 50.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Create Reminder",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun QuickTestCallFooterCard(
+private fun RichTestCallCard(
     isScheduling: Boolean,
-    onScheduleTest30s: () -> Unit
+    onTestCallNow: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "footer_test_scale"
-    )
-
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        border = BorderStroke(
+            1.dp,
+            Brush.horizontalGradient(
+                listOf(
+                    ElectricBlue.copy(alpha = 0.35f),
+                    LuminousViolet.copy(alpha = 0.45f)
+                )
+            )
+        ),
+        shadowElevation = 4.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xFF101936),
+                            Color(0xFF1B1845),
+                            Color(0xFF101530)
+                        )
+                    )
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                GlowingPhoneIllustration(size = 54.dp)
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = "Try CallMate Call",
+                        text = "Experience a CallMate Call",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Preview a 30-second incoming call",
+                        text = "Preview how your AI voice reminder call will sound.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            FilledTonalButton(
-                onClick = onScheduleTest30s,
+            GradientPrimaryButton(
+                text = if (isScheduling) "Starting..." else "30s Test",
+                leadingIcon = Icons.Rounded.PlayArrow,
                 enabled = !isScheduling,
-                interactionSource = interaction,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("home_test_30s_button")
-            ) {
-                Text(
-                    text = if (isScheduling) "Starting..." else "30s Test",
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
+                onClick = onTestCallNow,
+                gradientColors = listOf(LuminousViolet, RoyalPurple),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.testTag("home_test_30s_button")
+            )
         }
     }
 }

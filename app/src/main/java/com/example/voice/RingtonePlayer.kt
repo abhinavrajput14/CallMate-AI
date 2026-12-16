@@ -83,10 +83,14 @@ object RingtonePlayer {
     fun start(
         context: Context,
         customRingtoneUri: String?,
-        vibrationEnabled: Boolean
+        vibrationEnabled: Boolean,
+        shouldPlay: (() -> Boolean)? = null
     ) {
         synchronized(lock) {
             stopInternal()
+            if (shouldPlay != null && !shouldPlay()) {
+                return
+            }
             val appContext = context.applicationContext
             audioManagerRef = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             requestAudioFocus()
@@ -121,25 +125,29 @@ object RingtonePlayer {
     }
 
     private fun tryStartMediaPlayer(context: Context, uri: Uri): Boolean {
+        var player: MediaPlayer? = null
         return try {
-            val player = MediaPlayer().apply {
+            player = MediaPlayer().apply {
                 setAudioAttributes(ringtoneAudioAttributes)
                 setDataSource(context, uri)
                 isLooping = true
                 setVolume(1.0f, 1.0f)
                 prepare()
-                start()
             }
             if (player.duration <= 0) {
-                player.stop()
-                player.release()
+                runCatching { player.reset() }
+                runCatching { player.release() }
                 false
             } else {
+                player.start()
                 mediaPlayer = player
                 true
             }
         } catch (e: Exception) {
             Log.w(TAG, "MediaPlayer failed for ringtone URI=$uri, trying fallback", e)
+            runCatching { player?.stop() }
+            runCatching { player?.reset() }
+            runCatching { player?.release() }
             false
         }
     }
@@ -289,11 +297,10 @@ object RingtonePlayer {
         isPlayingState = false
         try {
             mediaPlayer?.let { player ->
-                if (player.isPlaying) {
-                    player.stop()
-                }
-                player.reset()
-                player.release()
+                runCatching { player.isLooping = false }
+                runCatching { player.stop() }
+                runCatching { player.reset() }
+                runCatching { player.release() }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error stopping MediaPlayer", e)
@@ -303,9 +310,11 @@ object RingtonePlayer {
 
         try {
             fallbackRingtone?.let { ringtone ->
-                if (ringtone.isPlaying) {
-                    ringtone.stop()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    runCatching { ringtone.isLooping = false }
                 }
+                // Always call stop() unconditionally; Ringtone.isPlaying can return false between loop gaps
+                runCatching { ringtone.stop() }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error stopping fallback Ringtone", e)
@@ -315,11 +324,10 @@ object RingtonePlayer {
 
         try {
             synthesizedTrack?.let { track ->
-                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                    track.stop()
-                }
-                track.flush()
-                track.release()
+                runCatching { track.pause() }
+                runCatching { track.flush() }
+                runCatching { track.stop() }
+                runCatching { track.release() }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error stopping synthesized AudioTrack", e)
