@@ -26,8 +26,8 @@ val WarningAmberContainer = Color(0xFF452809)
 
 // Text Colors (Dark)
 val TextPrimaryDark = Color(0xFFF8FAFC)
-val TextSecondaryDark = Color(0xFF94A3B8)
-val TextMutedDark = Color(0xFF64748B)
+val TextSecondaryDark = Color(0xFFB0C0D8)
+val TextMutedDark = Color(0xFF7B8CA8)
 
 // Light Palette
 val LightBg = Color(0xFFF4F7FD)

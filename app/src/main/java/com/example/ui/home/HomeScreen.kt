@@ -4,13 +4,30 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +55,11 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
@@ -59,22 +80,29 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -91,6 +119,7 @@ import com.example.R
 import com.example.data.RepeatInterval
 import com.example.database.ReminderEntity
 import com.example.ui.call.IncomingCallActivity
+import com.example.ui.theme.AcousticCyan
 import com.example.ui.theme.AnswerGreen
 import com.example.ui.theme.DeclineRed
 import com.example.ui.theme.ElectricBlue
@@ -108,6 +137,7 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Upcoming, 1 = Completed
@@ -143,8 +173,22 @@ fun HomeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
+            val fabInteraction = remember { MutableInteractionSource() }
+            val fabPressed by fabInteraction.collectIsPressedAsState()
+            val fabScale by animateFloatAsState(
+                targetValue = if (fabPressed) 0.94f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "fab_scale"
+            )
             ExtendedFloatingActionButton(
-                onClick = onAddReminder,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAddReminder()
+                },
+                interactionSource = fabInteraction,
                 icon = {
                     Icon(
                         imageVector = Icons.Rounded.Add,
@@ -160,7 +204,12 @@ fun HomeScreen(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.testTag("home_add_reminder_fab")
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = fabScale
+                        scaleY = fabScale
+                    }
+                    .testTag("home_add_reminder_fab")
             )
         }
     ) { innerPadding ->
@@ -171,21 +220,21 @@ fun HomeScreen(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                primaryGlowColor.copy(alpha = 0.13f),
+                                primaryGlowColor.copy(alpha = 0.16f),
                                 Color.Transparent
                             ),
-                            center = Offset(size.width * 0.18f, size.height * 0.06f),
-                            radius = size.width * 0.85f
+                            center = Offset(size.width * 0.16f, size.height * 0.05f),
+                            radius = size.width * 0.9f
                         )
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                secondaryGlowColor.copy(alpha = 0.10f),
+                                secondaryGlowColor.copy(alpha = 0.12f),
                                 Color.Transparent
                             ),
                             center = Offset(size.width * 0.92f, size.height * 0.14f),
-                            radius = size.width * 0.7f
+                            radius = size.width * 0.72f
                         )
                     )
                 }
@@ -200,11 +249,11 @@ fun HomeScreen(
                     start = 20.dp,
                     end = 20.dp,
                     top = 18.dp,
-                    bottom = 108.dp
+                    bottom = 112.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Clean, Calm Header: Avatar, Greeting, Date & Time, Settings
+                // Clean, Interactive Header: Avatar, Greeting, Date & Time, Settings
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -221,37 +270,46 @@ fun HomeScreen(
                                 contentDescription = stringResource(R.string.app_name),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(50.dp)
+                                    .size(52.dp)
                                     .clip(CircleShape)
                                     .border(
-                                        width = 1.5.dp,
-                                        brush = Brush.linearGradient(listOf(ElectricBlue, LuminousViolet)),
+                                        width = 2.dp,
+                                        brush = Brush.linearGradient(listOf(ElectricBlue, LuminousViolet, AcousticCyan)),
                                         shape = CircleShape
                                     )
                             )
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
                                     text = uiState.greeting,
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
-                                Text(
-                                    text = uiState.currentClockHeader,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    PulsingStatusDot(color = AnswerGreen)
+                                    Text(
+                                        text = uiState.currentClockHeader,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
 
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             IconButton(
-                                onClick = onOpenSettings,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenSettings()
+                                },
                                 modifier = Modifier
                                     .size(48.dp)
                                     .testTag("home_settings_button")
@@ -266,7 +324,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Compact Permission Attention Banner (only if any core permission is missing)
+                // Compact Permission Attention Banner (only if needed)
                 if (!uiState.permissions.allCoreCallPermissionsGranted) {
                     item {
                         PermissionAttentionCard(
@@ -290,7 +348,12 @@ fun HomeScreen(
                         selectedTab = selectedTab,
                         upcomingCount = uiState.upcomingReminders.size,
                         completedCount = uiState.completedReminders.size,
-                        onSelectTab = { selectedTab = it }
+                        onSelectTab = { tab ->
+                            if (selectedTab != tab) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedTab = tab
+                            }
+                        }
                     )
                 }
 
@@ -302,10 +365,14 @@ fun HomeScreen(
                 }
 
                 if (displayedList.isEmpty()) {
-                    item {
+                    item(key = "empty_state_${selectedTab}") {
                         EmptyRemindersCard(
                             isCompletedTab = selectedTab == 1,
-                            onCreateNew = onAddReminder
+                            onCreateNew = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAddReminder()
+                            },
+                            modifier = Modifier.animateItem()
                         )
                     }
                 } else {
@@ -316,11 +383,24 @@ fun HomeScreen(
                             isNextCall = isNextCall,
                             nowMillis = uiState.nowMillis,
                             onEdit = { onEditReminder(reminder.id) },
-                            onDelete = { viewModel.deleteReminder(reminder.id) },
-                            onComplete = { viewModel.completeReminder(reminder) },
-                            onSnooze = { viewModel.snoozeReminder(reminder.id, 10) },
-                            onRescheduleCompleted = { viewModel.rescheduleCompletedForLater(reminder, 60) },
+                            onDelete = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.deleteReminder(reminder.id)
+                            },
+                            onComplete = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.completeReminder(reminder)
+                            },
+                            onSnooze = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.snoozeReminder(reminder.id, 10)
+                            },
+                            onRescheduleCompleted = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.rescheduleCompletedForLater(reminder, 60)
+                            },
                             onRingNow = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 context.startActivity(
                                     IncomingCallActivity.createIntent(
                                         context = context,
@@ -329,20 +409,67 @@ fun HomeScreen(
                                         previewMode = true
                                     )
                                 )
-                            }
+                            },
+                            modifier = Modifier.animateItem()
                         )
                     }
                 }
 
                 // Compact 30s Test Call block tucked cleanly at the very bottom
-                item {
+                item(key = "footer_test_call") {
                     QuickTestCallFooterCard(
                         isScheduling = uiState.isSchedulingTestCall,
-                        onScheduleTest30s = { viewModel.scheduleTestCallIn30Seconds() }
+                        onScheduleTest30s = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.scheduleTestCallIn30Seconds()
+                        }
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PulsingStatusDot(color: Color) {
+    val infiniteTransition = rememberInfiniteTransition(label = "status_dot")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dot_scale"
+    )
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.9f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dot_alpha"
+    )
+
+    Box(
+        modifier = Modifier.size(12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .scale(pulseScale)
+                .alpha(pulseAlpha)
+                .clip(CircleShape)
+                .background(color.copy(alpha = 0.35f))
+        )
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
     }
 }
 
@@ -355,7 +482,7 @@ private fun RemindersSegmentedTabs(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -398,6 +525,14 @@ private fun SegmentedTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "tab_scale"
+    )
+
     val containerColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         animationSpec = tween(220),
@@ -411,10 +546,18 @@ private fun SegmentedTabItem(
 
     Row(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(15.dp))
             .background(containerColor)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -436,17 +579,23 @@ private fun SegmentedTabItem(
         Surface(
             shape = RoundedCornerShape(50),
             color = if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
             } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             }
         ) {
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = contentColor,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-            )
+            AnimatedContent(
+                targetState = count,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "tab_count"
+            ) { value ->
+                Text(
+                    text = value.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
         }
     }
 }
@@ -479,7 +628,7 @@ private fun PermissionAttentionCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "$missingCount Call Permission${if (missingCount > 1) "s" else ""} Recommended",
+                        text = "$missingCount Call Permission${if (missingCount > 1) "s" else ""} Needed",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -524,27 +673,48 @@ private fun ReminderCard(
     onComplete: () -> Unit,
     onSnooze: () -> Unit,
     onRescheduleCompleted: () -> Unit,
-    onRingNow: () -> Unit
+    onRingNow: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    var expanded by remember(reminder.id) { mutableStateOf(false) }
+
+    val cardInteraction = remember { MutableInteractionSource() }
+    val cardPressed by cardInteraction.collectIsPressedAsState()
+    val cardScale by animateFloatAsState(
+        targetValue = if (cardPressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "card_scale"
+    )
+
     val borderColor = if (isNextCall) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
     } else {
         MaterialTheme.colorScheme.outlineVariant
     }
 
     val containerColor = if (isNextCall) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
     } else {
         MaterialTheme.colorScheme.surface
     }
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
             .testTag("reminder_card_${reminder.id}"),
         shape = RoundedCornerShape(22.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor)
+        border = BorderStroke(if (isNextCall) 1.5.dp else 1.dp, borderColor),
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            expanded = !expanded
+        },
+        interactionSource = cardInteraction
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -559,7 +729,6 @@ private fun ReminderCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Time, Day, Countdown / Repeat chips
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -569,7 +738,7 @@ private fun ReminderCard(
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = OutfitFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp
+                                fontSize = 21.sp
                             ),
                             color = if (reminder.isCompleted) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -580,7 +749,7 @@ private fun ReminderCard(
 
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.68f)
                         ) {
                             Text(
                                 text = DateTimeFormatterUtil.getRelativeDayLabel(
@@ -598,15 +767,21 @@ private fun ReminderCard(
                                 shape = RoundedCornerShape(50),
                                 color = AnswerGreen.copy(alpha = 0.16f)
                             ) {
-                                Text(
-                                    text = DateTimeFormatterUtil.formatCountdown(
-                                        reminder.scheduledTimeMillis,
-                                        nowMillis
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AnswerGreen,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    PulsingStatusDot(color = AnswerGreen)
+                                    Text(
+                                        text = DateTimeFormatterUtil.formatCountdown(
+                                            reminder.scheduledTimeMillis,
+                                            nowMillis
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AnswerGreen
+                                    )
+                                }
                             }
                         }
 
@@ -640,7 +815,7 @@ private fun ReminderCard(
                         text = reminder.title,
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        maxLines = if (expanded) 4 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
 
@@ -649,7 +824,7 @@ private fun ReminderCard(
                             text = reminder.description,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
+                            maxLines = if (expanded) 6 else 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -664,6 +839,81 @@ private fun ReminderCard(
                         contentDescription = "Edit reminder",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            // Expandable quick metadata drawer when user taps a card
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = DateTimeFormatterUtil.formatDateTime(reminder.scheduledTimeMillis),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = reminder.ringtoneTitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RecordVoiceOver,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (reminder.voiceAnnouncementEnabled) "AI Voice On" else "Voice Off",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        TextButton(onClick = onEdit) {
+                            Text("Edit")
+                        }
+                    }
                 }
             }
 
@@ -724,6 +974,13 @@ private fun ReminderCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { expanded = !expanded }) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (expanded) "Collapse details" else "Expand details",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (!reminder.isCompleted) {
                         IconButton(
                             onClick = onComplete,
@@ -743,7 +1000,7 @@ private fun ReminderCard(
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = "Delete reminder",
-                            tint = DeclineRed.copy(alpha = 0.85f)
+                            tint = DeclineRed.copy(alpha = 0.88f)
                         )
                     }
                 }
@@ -755,10 +1012,30 @@ private fun ReminderCard(
 @Composable
 private fun EmptyRemindersCard(
     isCompletedTab: Boolean,
-    onCreateNew: () -> Unit
+    onCreateNew: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "empty_aura")
+    val auraScale by infiniteTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "empty_aura_scale"
+    )
+
+    val buttonInteraction = remember { MutableInteractionSource() }
+    val buttonPressed by buttonInteraction.collectIsPressedAsState()
+    val buttonScale by animateFloatAsState(
+        targetValue = if (buttonPressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "empty_cta_scale"
+    )
+
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -766,30 +1043,48 @@ private fun EmptyRemindersCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp, vertical = 40.dp),
+                .padding(horizontal = 28.dp, vertical = 42.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
-                            )
-                        )
-                    ),
+                modifier = Modifier.size(84.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (isCompletedTab) Icons.Rounded.EventAvailable else Icons.Rounded.NotificationsActive,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(34.dp)
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .scale(auraScale)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.08f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
                 )
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f))
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isCompletedTab) Icons.Rounded.EventAvailable else Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(2.dp))
@@ -813,12 +1108,18 @@ private fun EmptyRemindersCard(
             )
 
             if (!isCompletedTab) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = onCreateNew,
+                    interactionSource = buttonInteraction,
                     shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    contentPadding = PaddingValues(horizontal = 26.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = buttonScale
+                            scaleY = buttonScale
+                        }
+                        .heightIn(min = 50.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
@@ -841,8 +1142,21 @@ private fun QuickTestCallFooterCard(
     isScheduling: Boolean,
     onScheduleTest30s: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "footer_test_scale"
+    )
+
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -861,19 +1175,19 @@ private fun QuickTestCallFooterCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)),
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Timer,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "Try CallMate Call",
                         style = MaterialTheme.typography.titleSmall,
@@ -892,8 +1206,9 @@ private fun QuickTestCallFooterCard(
             FilledTonalButton(
                 onClick = onScheduleTest30s,
                 enabled = !isScheduling,
+                interactionSource = interaction,
                 shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("home_test_30s_button")

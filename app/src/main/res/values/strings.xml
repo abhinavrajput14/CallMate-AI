@@ -24,8 +24,8 @@
     <string name="permission_fullscreen_desc">Allows the incoming call interface to appear over the lock screen on Android 14+.</string>
     <string name="permission_battery_title">Battery Optimization</string>
     <string name="permission_battery_desc">Excluding CallMate AI from aggressive battery restrictions prevents delayed calls on some manufacturers.</string>
-    <string name="empty_upcoming_title">No upcoming calls scheduled</string>
-    <string name="empty_upcoming_subtitle">Tap below to schedule your first AI voice reminder call.</string>
-    <string name="empty_completed_title">No completed reminders yet</string>
-    <string name="empty_completed_subtitle">Answered and finished reminders will appear here for easy rescheduling.</string>
+    <string name="empty_upcoming_title">No upcoming calls</string>
+    <string name="empty_upcoming_subtitle">All clear! Schedule a reminder and CallMate AI will call you right on time.</string>
+    <string name="empty_completed_title">No completed calls yet</string>
+    <string name="empty_completed_subtitle">Answered and finished reminders will appear neatly here.</string>
 </resources>
