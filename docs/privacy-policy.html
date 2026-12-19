@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — CallMate AI</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070c1a;
+      --card: #0f1830;
+      --border: #1f2f57;
+      --accent: #4c8dff;
+      --text: #eef3ff;
+      --muted: #b0c0de;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top, #12214a 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 28px 16px 56px;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      background: rgba(15, 24, 48, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.9rem;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    h2 {
+      color: #a9c7ff;
+      font-size: 1.15rem;
+      margin: 24px 0 8px;
+    }
+    p, li { color: var(--muted); font-size: 0.96rem; }
+    ul { padding-left: 20px; margin: 8px 0; }
+    li { margin-bottom: 6px; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    strong { color: var(--text); }
+    footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Privacy Policy for CallMate AI</h1>
+    <div class="meta">
+      <strong>Developer:</strong> Abhinav Rajput &nbsp;|&nbsp;
+      <strong>Effective Date:</strong> December 18, 2026 &nbsp;|&nbsp;
+      <strong>Package:</strong> com.aistudio.callmateai.vqxkrm
+    </div>
+
+    <p>
+      <strong>CallMate AI</strong> is a personal voice reminder application developed by
+      <strong>Abhinav Rajput</strong>. This Privacy Policy explains what information the app
+      uses, how it is handled, and your privacy choices.
+    </p>
+
+    <h2>1. No Account Required &amp; Local-First Storage</h2>
+    <p>
+      CallMate AI does not require you to create an account or sign in. All reminders you create
+      (titles, notes, scheduled dates/times, repeat rules, ringtone selections, and app settings
+      such as language, voice, speech speed, theme, and time zone) are stored locally on your
+      device using Android Room and DataStore. We do not sell, rent, or trade your personal data.
+    </p>
+
+    <h2>2. Android Permissions Used</h2>
+    <ul>
+      <li><strong>Exact Alarms &amp; Boot Completed (<code>SCHEDULE_EXACT_ALARM</code>, <code>RECEIVE_BOOT_COMPLETED</code>, <code>WAKE_LOCK</code>):</strong> Used to trigger your scheduled reminder calls on time and restore them after a device restart.</li>
+      <li><strong>Notifications &amp; Full-Screen Alerts (<code>POST_NOTIFICATIONS</code>, <code>USE_FULL_SCREEN_INTENT</code>):</strong> Used to display incoming simulated reminder calls and fallback missed-call alerts, including over the lock screen.</li>
+      <li><strong>Foreground Service &amp; Vibration (<code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_MEDIA_PLAYBACK</code>, <code>VIBRATE</code>):</strong> Used to play your selected ringtone, vibrate, and stop playback immediately when you answer or decline.</li>
+      <li><strong>Microphone (<code>RECORD_AUDIO</code> — Optional):</strong> Requested only when you explicitly tap the microphone button during an active call to convert your spoken reply into text using Android's system Speech Recognition. CallMate AI never records audio in the background.</li>
+      <li><strong>Internet &amp; Network State (<code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>):</strong> Used to check connectivity and power optional online AI chat replies during an active call. Core alarms, reminders, ringtones, and voice announcements work offline.</li>
+    </ul>
+
+    <h2>3. Optional AI Replies &amp; Third-Party Services</h2>
+    <p>
+      If you enable and use conversational replies during an active call while connected to the
+      internet, the text of your message and the active reminder context (title, description,
+      scheduled time, and current call conversation) are sent securely through
+      <strong>Firebase AI Logic (Google Gemini)</strong> to generate a short spoken reply.
+      <strong>Firebase App Check</strong> (reCAPTCHA Enterprise on release builds) is used solely
+      to protect the AI service from abuse and unauthorized traffic.
+    </p>
+    <p>
+      Text-to-Speech announcements and optional voice input use your device's configured system
+      speech services (such as Google Speech Recognition &amp; Synthesis). Please refer to
+      <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google's Privacy Policy</a>
+      for how Google handles service-level requests.
+    </p>
+
+    <h2>4. Data Retention &amp; Deletion</h2>
+    <p>
+      You have full control over your data. You can edit or permanently delete any reminder
+      inside the app at any time. Clearing the app's storage in Android Settings or uninstalling
+      CallMate AI immediately removes all locally stored reminders and preferences.
+    </p>
+
+    <h2>5. Ads &amp; Tracking</h2>
+    <p>
+      CallMate AI currently contains <strong>no third-party advertising SDKs</strong> and does
+      not track users across other apps or websites.
+    </p>
+
+    <h2>6. Children's Privacy</h2>
+    <p>
+      CallMate AI is a general productivity tool and does not knowingly collect personal
+      information from children under 13.
+    </p>
+
+    <h2>7. Changes to This Policy</h2>
+    <p>
+      This Privacy Policy may be updated as new features are introduced. Updates will be posted
+      on this page with an updated effective date.
+    </p>
+
+    <h2>8. Contact</h2>
+    <p>
+      If you have questions or requests regarding this Privacy Policy, contact:<br />
+      <strong>Abhinav Rajput</strong><br />
+      Email: <a href="mailto:abhinavrajput.6.b.7830@gmail.com">abhinavrajput.6.b.7830@gmail.com</a>
+    </p>
+
+    <footer>
+      &copy; 2026 CallMate AI &bull; Developed by Abhinav Rajput
+    </footer>
+  </main>
+</body>
+</html>
