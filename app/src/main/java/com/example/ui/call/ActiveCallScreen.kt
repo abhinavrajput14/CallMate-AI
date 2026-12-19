@@ -140,8 +140,7 @@ fun ActiveCallScreen(
     val quickReplies = remember {
         listOf(
             "Haan, complete kar liya",
-            "Nahi, abhi aadha hua hai",
-            "15 min baad yaad dilana"
+            "Nahi, abhi aadha hua hai"
         )
     }
 
@@ -387,10 +386,11 @@ fun ActiveCallScreen(
 
                     is AiConversationState.Error -> {
                         item {
+                            val isOfflineError = aiState.message.contains("offline", ignoreCase = true)
                             NoticePill(
-                                icon = Icons.Rounded.AutoAwesome,
+                                icon = if (isOfflineError) Icons.Rounded.WifiOff else Icons.Rounded.AutoAwesome,
                                 text = aiState.message,
-                                tint = DeclineRed
+                                tint = if (isOfflineError) WarningAmber else DeclineRed
                             )
                         }
                     }
@@ -422,6 +422,26 @@ fun ActiveCallScreen(
                         ),
                         border = null,
                         modifier = Modifier.testTag("active_followup_15m_chip")
+                    )
+                }
+                item {
+                    AssistChip(
+                        onClick = { onScheduleFollowUp(30) },
+                        label = { Text("+30m Follow-up") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = ElectricBlue.copy(alpha = 0.16f),
+                            labelColor = Color(0xFFDBEAFE),
+                            leadingIconContentColor = Color(0xFF93C5FD)
+                        ),
+                        border = null,
+                        modifier = Modifier.testTag("active_followup_30m_chip")
                     )
                 }
                 items(quickReplies) { suggestion ->

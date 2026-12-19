@@ -25,6 +25,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
+import java.net.ConnectException
+import java.net.UnknownHostException
 
 enum class CallPhase {
     LOADING,
@@ -386,7 +389,7 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
                 it.copy(
                     isOffline = true,
                     aiState = AiConversationState.Error(
-                        "You're offline. Core voice reminders work offline, while Gemini replies require an internet connection."
+                        "You are offline. Turn on internet to message CallMate AI. Voice reminders & follow-up buttons still work offline!"
                     )
                 )
             }
@@ -438,12 +441,32 @@ class SimulatedCallViewModel(application: Application) : AndroidViewModel(applic
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Gemini conversation failed", e)
+                val rawMessage = e.localizedMessage.orEmpty()
+                val lower = rawMessage.lowercase()
+                val isNetworkFailure = e is UnknownHostException ||
+                    e is ConnectException ||
+                    e is IOException ||
+                    e.cause is UnknownHostException ||
+                    e.cause is ConnectException ||
+                    !DateTimeFormatterUtil.isNetworkAvailable(appContext) ||
+                    "unable to resolve host" in lower ||
+                    "failed to connect" in lower ||
+                    "no address associated" in lower ||
+                    "network is unreachable" in lower ||
+                    "offline" in lower
+
+                val userMessage = when {
+                    isNetworkFailure ->
+                        "You are offline. Turn on internet to message CallMate AI. Voice reminders & follow-up buttons still work offline!"
+                    "app check" in lower || "403" in lower ->
+                        "AI chat verification failed (App Check). Follow-up buttons and offline voice reminders still work. Details: $rawMessage"
+                    rawMessage.isNotBlank() -> rawMessage
+                    else -> "CallMate AI is temporarily unavailable. Offline reminders still work."
+                }
                 _uiState.update {
                     it.copy(
-                        aiState = AiConversationState.Error(
-                            e.localizedMessage
-                                ?: "Gemini assistant is temporarily unavailable. Offline reminders still work."
-                        )
+                        isOffline = it.isOffline || isNetworkFailure,
+                        aiState = AiConversationState.Error(userMessage)
                     )
                 }
             }

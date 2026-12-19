@@ -31,10 +31,10 @@ class CallMateAiAssistant {
 
     companion object {
         private const val TAG = "CallMateAiAssistant"
-        private const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
-        private const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
-        private const val PRIMARY_TIMEOUT_MS = 25_000L
-        private const val FALLBACK_TIMEOUT_MS = 35_000L
+        private const val PRIMARY_MODEL_NAME = "gemini-3.5-flash-lite"
+        private const val FALLBACK_MODEL_NAME = "gemini-4-hydrogen"
+        private const val PRIMARY_TIMEOUT_MS = 10_000L
+        private const val FALLBACK_TIMEOUT_MS = 25_000L
 
         private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
         private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -49,11 +49,66 @@ class CallMateAiAssistant {
             "too many requests",
             "deadline exceeded"
         )
+
+        /**
+         * Normalizes UI conversation turns into a valid Gemini multi-turn history:
+         * 1. Extracts any leading assistant/model turns into [SanitizedChatHistory.openingContext]
+         *    because Gemini requires chat history to start with a "user" turn.
+         * 2. Merges consecutive turns of the same role so roles strictly alternate.
+         * 3. Removes trailing "user" turns so the upcoming sendMessageStream(userMessage)
+         *    never produces two back-to-back "user" turns.
+         */
+        internal fun sanitizeChatHistory(
+            history: List<ConversationTurn>
+        ): SanitizedChatHistory {
+            val cleaned = history
+                .map { it.copy(text = it.text.trim()) }
+                .filter { it.text.isNotBlank() }
+
+            val leadingModelTexts = mutableListOf<String>()
+            var index = 0
+            while (index < cleaned.size && !cleaned[index].isUser) {
+                leadingModelTexts.add(cleaned[index].text)
+                index++
+            }
+
+            val merged = mutableListOf<SanitizedTurn>()
+            for (i in index until cleaned.size) {
+                val turn = cleaned[i]
+                val role = if (turn.isUser) "user" else "model"
+                val last = merged.lastOrNull()
+                if (last != null && last.role == role) {
+                    merged[merged.lastIndex] = last.copy(text = "${last.text}\n${turn.text}")
+                } else {
+                    merged.add(SanitizedTurn(role = role, text = turn.text))
+                }
+            }
+
+            while (merged.isNotEmpty() && merged.last().role == "user") {
+                merged.removeAt(merged.lastIndex)
+            }
+
+            return SanitizedChatHistory(
+                openingContext = leadingModelTexts.joinToString("\n"),
+                turns = merged
+            )
+        }
     }
+
+    internal data class SanitizedTurn(
+        val role: String,
+        val text: String
+    )
+
+    internal data class SanitizedChatHistory(
+        val openingContext: String,
+        val turns: List<SanitizedTurn>
+    )
 
     private fun buildSystemInstruction(
         reminder: ReminderEntity,
-        language: AssistantLanguage
+        language: AssistantLanguage,
+        openingContext: String
     ): Content {
         val nowMillis = System.currentTimeMillis()
         val currentTime = DateTimeFormatterUtil.formatTime(nowMillis)
@@ -69,19 +124,30 @@ class CallMateAiAssistant {
                 "Reply in warm, calm, friendly conversational English."
         }
 
-        val instructions = """
-            You are CallMate AI, a friendly, calm, respectful, slightly energetic personal voice reminder assistant on an active simulated phone call with the user.
-            Active Reminder Details:
-            - Title: ${reminder.title}
-            - Description: ${reminder.description.ifBlank { "No additional notes provided." }}
-            - Scheduled for: $scheduledDateTime
-            - Current Date & Time: $currentDate, $currentTime
+        val openingSection = if (openingContext.isNotBlank()) {
+            "\n            What you already said when the user answered this call:\n            $openingContext\n"
+        } else {
+            ""
+        }
 
-            Conversation Rules:
+        val instructions = """
+            You are CallMate AI, a sharp, warm, encouraging personal voice reminder assistant on a live simulated phone call with the user.
+            Active Reminder Context:
+            - Title: ${reminder.title}
+            - Notes: ${reminder.description.ifBlank { "None" }}
+            - Repeat: ${reminder.repeatInterval.label}
+            - Scheduled for: $scheduledDateTime
+            - Current time: $currentDate, $currentTime
+$openingSection
+            How to think & respond:
             1. $languageRule
-            2. Keep responses concise (2 to 3 short spoken sentences) so they sound natural when read aloud by TextToSpeech.
-            3. Do NOT use markdown formatting, bullet points, emojis, or asterisks because your reply is spoken aloud directly.
-            4. Encourage the user gently. If they haven't finished the task, offer helpful next steps and ask if they want to tap the Follow-up Reminder button on screen.
+            2. Be fast, crisp, and natural: reply in 1 to 2 short spoken sentences (under 35 words total).
+            3. Plain spoken text ONLY. Never use markdown, asterisks, bullet points, hashtags, or emojis.
+            4. Match the user's situation smartly:
+               - If they finished the task: appreciate them briefly, mention consistency if recurring, and give a quick motivating sign-off.
+               - If it is half done, hard, or they feel stuck/distracted: suggest one tiny concrete next step (like 5 minutes or 2 small items) so starting feels easy.
+               - If they are busy, tired, or running late: be calm and supportive, never guilt-trip, and invite them to tap the +15m Follow-up or +30m Follow-up chip on screen. Never claim you already scheduled a reminder yourself.
+               - If they ask a quick question related to the task: give a direct, practical answer right away.
         """.trimIndent()
 
         return content { text(instructions) }
@@ -98,8 +164,9 @@ class CallMateAiAssistant {
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = thinkingLevelValue
                 }
-                temperature = 0.7f
-                maxOutputTokens = 512
+                temperature = 0.6f
+                // Shared with internal thinking tokens; 1024 keeps replies fast and prevents truncation on fallback.
+                maxOutputTokens = 1024
             },
             systemInstruction = systemInstruction
         )
@@ -127,16 +194,21 @@ class CallMateAiAssistant {
         userMessage: String,
         onPartialResponse: (String) -> Unit
     ): String {
-        val instruction = buildSystemInstruction(reminder, language)
+        val sanitized = sanitizeChatHistory(history)
+        val instruction = buildSystemInstruction(
+            reminder = reminder,
+            language = language,
+            openingContext = sanitized.openingContext
+        )
         val primaryModel by lazy {
-            createModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, instruction)
+            createModel(PRIMARY_MODEL_NAME, ThinkingLevel.MINIMAL, instruction)
         }
         val fallbackModel by lazy {
-            createModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, instruction)
+            createModel(FALLBACK_MODEL_NAME, ThinkingLevel.LOW, instruction)
         }
 
-        val chatHistory = history.map { turn ->
-            content(role = if (turn.isUser) "user" else "model") {
+        val chatHistory = sanitized.turns.map { turn ->
+            content(role = turn.role) {
                 text(turn.text)
             }
         }
